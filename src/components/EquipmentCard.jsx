@@ -16,16 +16,20 @@ import {
   ShieldAlert,
   ArrowRight
 } from 'lucide-react';
-import { auditEquipment } from '../utils/calculations';
+import { avaliar } from '../domain/regras/motor';
 
 export default function EquipmentCard({
   equipment,
   onEdit,
   onDuplicate,
   onDelete,
-  onViewDataSheet
+  onViewDataSheet,
+  podeEditar = true,
+  obra = {}
 }) {
-  const audit = auditEquipment(equipment);
+  const av = avaliar(equipment, obra);
+  const bloqueiosAbertos = av.bloqueios.filter((b) => !b.resolvida).length;
+  const alertasAbertos = av.alertas.filter((a) => !a.resolvida).length;
 
   const getStatusBadge = () => {
     switch (equipment.status) {
@@ -161,15 +165,13 @@ export default function EquipmentCard({
       </div>
 
       {/* Audit Warnings strip if any */}
-      {(audit.issues.length > 0 || audit.warnings.length > 0) && (
-        <div className="px-4 py-2 bg-amber-50/80 border-t border-amber-200/60 flex items-center justify-between text-xs text-amber-900">
+      {av.pendentes.length > 0 && (
+        <div className={`px-4 py-2 border-t flex items-center justify-between text-xs ${bloqueiosAbertos ? 'bg-rose-50/80 border-rose-200/60 text-rose-900' : 'bg-amber-50/80 border-amber-200/60 text-amber-900'}`}>
           <span className="flex items-center gap-1.5 font-semibold">
-            <ShieldAlert className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-            {audit.issues.length > 0 ? `${audit.issues.length} alerta(s) de segurança` : `${audit.warnings.length} observação técnica`}
+            <ShieldAlert className={`w-3.5 h-3.5 shrink-0 ${bloqueiosAbertos ? 'text-rose-600' : 'text-amber-600'}`} />
+            {bloqueiosAbertos ? `${bloqueiosAbertos} bloqueio(s)` : ''}{bloqueiosAbertos && alertasAbertos ? ' · ' : ''}{alertasAbertos ? `${alertasAbertos} alerta(s)` : ''}
           </span>
-          <span className="text-[10px] text-amber-700 font-bold bg-amber-200/50 px-1.5 py-0.5 rounded">
-            Score: {audit.score}%
-          </span>
+          <span className="text-[10px] font-bold">abra a Conferência</span>
         </div>
       )}
 
@@ -183,7 +185,7 @@ export default function EquipmentCard({
           <span>Folha de Dados</span>
         </button>
 
-        <div className="flex items-center gap-1">
+        {podeEditar && <div className="flex items-center gap-1">
           <button
             onClick={() => onDuplicate(equipment)}
             title="Duplicar Equipamento"
@@ -205,7 +207,7 @@ export default function EquipmentCard({
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
-        </div>
+        </div>}
       </div>
     </div>
   );

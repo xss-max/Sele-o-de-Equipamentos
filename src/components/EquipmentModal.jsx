@@ -30,16 +30,20 @@ import {
   paToMmca,
   cvToKw,
   kwToCv,
-  estimateRequiredPower,
-  auditEquipment
+  estimateRequiredPower
 } from '../utils/calculations';
+import { avaliar } from '../domain/regras/motor';
+import PainelAlertas from './PainelAlertas';
+import AbaSegurancaNormas from './AbaSegurancaNormas';
 
 export default function EquipmentModal({
   isOpen,
   onClose,
   onSave,
   equipmentToEdit,
-  allEquipments
+  allEquipments,
+  podeAprovar = false,
+  obra = {}
 }) {
   const [formData, setFormData] = useState({
     tag: '',
@@ -194,7 +198,7 @@ export default function EquipmentModal({
     Number(formData.flowRateM3h) || 0,
     Number(formData.staticPressureMmca) || 0
   );
-  const audit = auditEquipment(formData);
+  const avaliacao = avaliar(formData, obra);
 
   const selectedMfg = MANUFACTURERS.find(m => m.name === formData.manufacturer) || MANUFACTURERS[0];
 
@@ -203,7 +207,7 @@ export default function EquipmentModal({
       <div className="bg-white rounded-3xl max-w-4xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-150">
         
         {/* Header Modal */}
-        <div className="bg-slate-900 text-white p-4 sm:p-6 flex items-center justify-between border-b border-slate-800">
+        <div className="bg-slate-900 text-white p-4 sm:p-6 flex shrink-0 items-center justify-between border-b border-slate-800">
           <div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-sky-400 bg-sky-950 px-2 py-0.5 rounded border border-sky-800">
@@ -226,12 +230,13 @@ export default function EquipmentModal({
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex border-b border-slate-200 bg-slate-50 px-4 sm:px-6 gap-2 sm:gap-4 overflow-x-auto">
+        <div className="flex shrink-0 border-b border-slate-200 bg-slate-50 px-4 sm:px-6 gap-2 sm:gap-4 overflow-x-auto">
           {[
             { id: 'identification', label: '1. Identificação & Fabricante' },
             { id: 'aerodynamics', label: '2. Vazão & Pressão' },
             { id: 'electrical', label: '3. Motorização & Elétrica' },
-            { id: 'mechanics', label: '4. Transmissão & Acessórios' }
+            { id: 'mechanics', label: '4. Transmissão & Acessórios' },
+            { id: 'normas', label: `5. Segurança & Normas${avaliacao.pendentes.length ? ` (${avaliacao.pendentes.length})` : ''}` }
           ].map(tab => (
             <button
               key={tab.id}
@@ -375,8 +380,10 @@ export default function EquipmentModal({
                     <button
                       key={st.id}
                       type="button"
+                      disabled={st.id === 'approved' && !podeAprovar}
+                      title={st.id === 'approved' && !podeAprovar ? 'Somente o perfil Aprovador pode aprovar para compras.' : undefined}
                       onClick={() => setFormData({ ...formData, status: st.id })}
-                      className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all ${
+                      className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
                         formData.status === st.id
                           ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
                           : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -789,19 +796,20 @@ export default function EquipmentModal({
             </div>
           )}
 
-          {/* Validation Box on Footer */}
-          {(audit.issues.length > 0 || audit.warnings.length > 0) && (
-            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs space-y-1">
-              <span className="font-bold text-amber-900 flex items-center gap-1.5">
+          {activeTab === 'normas' && (
+            <AbaSegurancaNormas formData={formData} setFormData={setFormData} obra={obra} />
+          )}
+
+          {/* Conferência em tempo real pelo motor de regras */}
+          {avaliacao.resultados.length > 0 && (
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-2">
+              <span className="font-bold text-slate-900 flex items-center gap-1.5">
                 <AlertTriangle className="w-4 h-4 text-amber-600" />
-                Conferência Prévia de Segurança:
+                Conferência em tempo real: {avaliacao.bloqueios.length} bloqueio(s), {avaliacao.alertas.length} alerta(s), {avaliacao.dicas.length} dica(s). Clique em um item para ver o porquê.
               </span>
-              {audit.issues.map((err, i) => (
-                <div key={i} className="text-rose-700 font-medium pl-5">• {err}</div>
-              ))}
-              {audit.warnings.map((warn, i) => (
-                <div key={i} className="text-amber-800 pl-5">• {warn}</div>
-              ))}
+              <div className="max-h-56 overflow-y-auto pr-1">
+                <PainelAlertas avaliacao={avaliacao} />
+              </div>
             </div>
           )}
 

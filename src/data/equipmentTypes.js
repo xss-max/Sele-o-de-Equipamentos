@@ -58,6 +58,8 @@ export const APPLICATION_OPTIONS = [
   'Exaustão de Cozinhas Profissionais / Gordura',
   'Exaustão de Salas de Máquinas / Subestação',
   'Exaustão de Gases / Áreas Químicas',
+  'Extração de Fumaça (Controle de Fumaça)',
+  'Insuflação de Compensação (Controle de Fumaça)',
   'Insuflamento de Ar Filtrado',
   'Ar de Combustão / Caldeiras / Geradores',
   'Climatização e Distribuição por Dutos'

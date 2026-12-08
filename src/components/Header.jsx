@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import SeletorPerfil from './SeletorPerfil';
 import {
   Building2,
   FileSpreadsheet,
@@ -11,7 +13,8 @@ import {
   User,
   MapPin,
   CheckCircle2,
-  AlertTriangle
+  AlertTriangle,
+  ArrowLeft
 } from 'lucide-react';
 
 export default function Header({
@@ -22,7 +25,11 @@ export default function Header({
   onOpenChecklist,
   equipments,
   onExportJson,
-  onImportJson
+  onImportJson,
+  podeEditar = true,
+  podeEditarObra = true,
+  podeExportar = true,
+  podeJson = true
 }) {
   const [isEditingInfo, setIsEditingInfo] = useState(false);
 
@@ -45,24 +52,25 @@ export default function Header({
                 <span className="text-xs font-bold uppercase tracking-wider text-sky-400 bg-sky-950/80 px-2.5 py-0.5 rounded-full border border-sky-800/50">
                   Climapress Engenharia
                 </span>
-                <span className="text-xs text-slate-400">
-                  v2.0 • Seleção & Conferência
-                </span>
+                <Link to="/obras" className="text-xs text-slate-300 hover:text-sky-300 font-semibold flex items-center gap-1">
+                  <ArrowLeft className="w-3.5 h-3.5" /> Obras
+                </Link>
               </div>
               <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center gap-2 mt-0.5">
                 {project.projectName || 'Nova Seleção de Equipamentos'}
-                <button
+                {podeEditarObra && <button
                   onClick={() => setIsEditingInfo(!isEditingInfo)}
                   className="text-xs font-normal text-slate-400 hover:text-sky-300 underline underline-offset-2 ml-1"
                 >
                   {isEditingInfo ? 'Fechar Dados' : 'Editar Obra'}
-                </button>
+                </button>}
               </h1>
             </div>
           </div>
 
           {/* Quick Metrics & Actions */}
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <SeletorPerfil />
             {/* Status Pills */}
             <div className="flex items-center bg-slate-800/80 border border-slate-700/60 rounded-xl px-3 py-1.5 text-xs gap-3">
               <span className="flex items-center gap-1.5 text-emerald-400 font-semibold">
@@ -87,27 +95,27 @@ export default function Header({
             </button>
 
             {/* Export To Excel */}
-            <button
+            {podeExportar && <button
               onClick={onOpenExport}
               className="flex items-center gap-2 px-3.5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-900/30 active:scale-95"
             >
               <FileSpreadsheet className="w-4 h-4" />
               <span>Exportar p/ Compras</span>
-            </button>
+            </button>}
 
             {/* Add Equipment */}
-            <button
+            {podeEditar && <button
               onClick={onNewEquipment}
               className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 text-slate-950 rounded-xl text-xs font-extrabold transition-all shadow-lg shadow-sky-500/20 active:scale-95"
             >
               <Plus className="w-4 h-4 stroke-[3]" />
               <span>Novo Equipamento</span>
-            </button>
+            </button>}
           </div>
         </div>
 
         {/* Collapsible Project Metadata Section */}
-        {isEditingInfo && (
+        {isEditingInfo && podeEditarObra && (
           <div className="mt-4 pt-4 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 bg-slate-950/40 p-4 rounded-2xl border border-slate-800/80 animate-in fade-in slide-in-from-top-2 duration-150">
             <div>
               <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
@@ -182,17 +190,17 @@ export default function Header({
                   placeholder="R00"
                   className="w-20 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white text-center font-bold focus:outline-none focus:border-sky-500"
                 />
-                <button
+                {podeJson && <button
                   type="button"
                   onClick={onExportJson}
-                  title="Salvar Projeto em arquivo (.json)"
+                  title="Baixar cópia de segurança da obra (.json). Os dados já são gravados automaticamente."
                   className="flex-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] font-semibold text-slate-300 flex items-center justify-center gap-1.5"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  Salvar
-                </button>
-                <label
-                  title="Carregar Projeto (.json)"
+                  Backup
+                </button>}
+                {podeJson && <label
+                  title="Importar arquivo .json como uma nova obra"
                   className="bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] font-semibold text-slate-300 flex items-center justify-center cursor-pointer"
                 >
                   <FolderOpen className="w-3.5 h-3.5" />
@@ -202,7 +210,7 @@ export default function Header({
                     onChange={onImportJson}
                     className="hidden"
                   />
-                </label>
+                </label>}
               </div>
             </div>
           </div>
