@@ -1,4 +1,6 @@
 import React from 'react';
+import { tipoPorId } from '../domain/tipos/registro';
+import { formatarValor, agruparCampos } from '../domain/tipos/formatar';
 import {
   X,
   Printer,
@@ -17,6 +19,7 @@ export default function DataSheetModal({
   project
 }) {
   if (!isOpen || !equipment) return null;
+  const tipo = tipoPorId(equipment.typeId);
 
   const handlePrint = () => {
     window.print();
@@ -104,6 +107,35 @@ export default function DataSheetModal({
             </div>
           </div>
 
+          {tipo && !tipo.formularioProprio ? (
+            agruparCampos(tipo.campos.filter((c) => c.id !== 'comments' && c.id !== 'tag')).map((g, gi) => {
+              const linhas = [];
+              for (let i = 0; i < g.campos.length; i += 2) linhas.push(g.campos.slice(i, i + 2));
+              return (
+                <div className="mb-5" key={g.nome}>
+                  <h3 className="text-xs font-black uppercase tracking-wider bg-slate-900 text-white px-3 py-1.5 rounded-t-lg">
+                    {gi + 1}. {g.nome}
+                  </h3>
+                  <table className="w-full border-collapse border border-slate-300 text-xs">
+                    <tbody>
+                      {linhas.map((par, li) => (
+                        <tr key={li} className="border-b border-slate-200">
+                          {par.map((c) => (
+                            <React.Fragment key={c.id}>
+                              <td className="p-2 font-bold bg-slate-50 w-1/4">{c.rotulo}:</td>
+                              <td className="p-2 w-1/4 font-semibold">{formatarValor(c, equipment[c.id])}</td>
+                            </React.Fragment>
+                          ))}
+                          {par.length === 1 && <td className="p-2" colSpan={2} />}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            })
+          ) : (
+            <>
           {/* Section 1: Características Aerodinâmicas & Operacionais */}
           <div className="mb-5">
             <h3 className="text-xs font-black uppercase tracking-wider bg-slate-900 text-white px-3 py-1.5 rounded-t-lg">
@@ -213,10 +245,13 @@ export default function DataSheetModal({
             </table>
           </div>
 
+            </>
+          )}
+
           {/* Section 4: Notas de Fornecimento */}
           <div className="mb-6">
             <h3 className="text-xs font-black uppercase tracking-wider bg-slate-900 text-white px-3 py-1.5 rounded-t-lg">
-              4. Observações Técnicas & Requisitos para Compra
+              Observações Técnicas & Requisitos para Compra
             </h3>
             <div className="border border-slate-300 p-3 rounded-b-lg text-xs text-slate-800 bg-slate-50/50 min-h-[60px] leading-relaxed">
               {equipment.comments || 'Equipamento a ser fornecido completo com contraflanges lisas, amortecedores de vibração compatíveis e placa de identificação em aço inox.'}

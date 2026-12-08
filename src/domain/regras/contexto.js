@@ -1,10 +1,23 @@
 // Funções auxiliares usadas pelas regras: classificam o sistema e fazem
 // contas de engenharia a partir dos dados do equipamento e da obra.
 import { estimateRequiredPower } from '../../utils/calculations';
+import { tipoPorId } from '../tipos/registro';
 
 const txt = (v) => String(v || '').toLowerCase();
 
+// Equipamento sem tipo conhecido é tratado como ventilação (versões antigas).
+export function ehVentilacao(eq) {
+  const t = tipoPorId(eq.typeId);
+  return !t || t.familia === 'ventilacao';
+}
+
+export function temMotor(eq) {
+  const t = tipoPorId(eq.typeId);
+  return !t || t.temMotor === true;
+}
+
 export function sistemaDe(eq) {
+  if (!ehVentilacao(eq)) return 'outro';
   const app = txt(eq.application);
   if (eq.typeId === 'pressurizacao_escada' || app.includes('pressuriza')) return 'pressurizacao';
   if (app.includes('fumaça') && app.includes('extra')) return 'extracao_fumaca';

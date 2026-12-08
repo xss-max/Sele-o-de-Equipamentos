@@ -8,8 +8,12 @@ import ChecklistDrawer from '../components/ChecklistDrawer';
 import ExportSummaryModal from '../components/ExportSummaryModal';
 import ObraFormModal from '../components/ObraFormModal';
 import { avaliar } from '../domain/regras/motor';
+import GenericEquipmentModal from '../components/GenericEquipmentModal';
+import TipoPickerModal from '../components/TipoPickerModal';
+import ImportarPlanilhaModal from '../components/ImportarPlanilhaModal';
+import { TIPOS, FAMILIAS, tipoPorId } from '../domain/tipos/registro';
+import { baixarPlanilhaPadrao } from '../domain/planilha/modelo';
 
-import { EQUIPMENT_TYPES } from '../data/equipmentTypes';
 import { MANUFACTURERS } from '../data/manufacturers';
 import { useObra } from '../dados/useObra';
 import {
@@ -19,7 +23,7 @@ import {
   removerEquipamento
 } from '../dados/repositorio';
 import { usePerfil } from '../perfis/PerfilContext';
-import { Search, Wind, ArrowLeft, Loader2, Settings2 } from 'lucide-react';
+import { Search, Wind, ArrowLeft, Loader2, Settings2, FileSpreadsheet, Upload } from 'lucide-react';
 
 export default function ObraPage() {
   const { obraId } = useParams();
@@ -58,6 +62,52 @@ export default function ObraPage() {
   const [isChecklistOpen, setIsChecklistOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isObraFormOpen, setIsObraFormOpen] = useState(false);
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
+  const [tipoNovo, setTipoNovo] = useState(null);
+  const [gerandoPlanilha, setGerandoPlanilha] = useState(false);
+
+  // Abre o formulário certo para o tipo (ventilação usa o formulário detalhado antigo)
+  const abrirNovo = () => {
+    setEditingEquipment(null);
+    setIsPickerOpen(true);
+  };
+  const escolherTipo = (tipoId) => {
+    setIsPickerOpen(false);
+    setTipoNovo(tipoId);
+    setIsModalOpen(true);
+  };
+  const abrirEdicao = (eq) => {
+    setEditingEquipment(eq);
+    setTipoNovo(eq.typeId);
+    setIsModalOpen(true);
+  };
+  const fecharModal = () => {
+    setIsModalOpen(false);
+    setEditingEquipment(null);
+  };
+  const tipoDoModal = tipoPorId(editingEquipment?.typeId || tipoNovo);
+  const usaFormularioGenerico = !!tipoDoModal && !tipoDoModal.formularioProprio;
+
+  const handleBaixarPlanilha = async (comEquipamentos) => {
+    setGerandoPlanilha(true);
+    try {
+      await baixarPlanilhaPadrao({ obra: project, equipamentos: comEquipamentos ? equipments : [] });
+    } catch (err) {
+      alert('Não foi possível gerar a planilha: ' + err.message);
+    } finally {
+      setGerandoPlanilha(false);
+    }
+  };
+
+  const handleImportarPlanilha = async (lista) => {
+    try {
+      await salvarEquipamentosEmLote(obraId, lista, usuario, 'importou planilha padrão:');
+    } catch (err) {
+      avisarErro(err);
+      throw err;
+    }
+  };
 
   // Filtros e Pesquisa
   const [searchTerm, setSearchTerm] = useState('');
@@ -213,10 +263,7 @@ export default function ObraPage() {
       <Header
         project={project}
         setProject={setProject}
-        onNewEquipment={() => {
-          setEditingEquipment(null);
-          setIsModalOpen(true);
-        }}
+        onNewEquipment={abrirNovo}
         onOpenExport={() => setIsExportModalOpen(true)}
         onOpenChecklist={() => setIsChecklistOpen(true)}
         equipments={equipments}
@@ -255,7 +302,33 @@ export default function ObraPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => handleBaixarPlanilha(false)}
+              disabled={gerandoPlanilha}
+              className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl text-xs font-bold text-emerald-800 flex items-center gap-1.5 disabled:opacity-50"
+              title="Planilha Excel com uma aba por tipo de equipamento, listas suspensas e explicação de cada campo"
+            >
+              {gerandoPlanilha ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileSpreadsheet className="w-3.5 h-3.5" />} Planilha padrão
+            </button>
+            {equipments.length > 0 && (
+              <button
+                onClick={() => handleBaixarPlanilha(true)}
+                disabled={gerandoPlanilha}
+                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 flex items-center gap-1.5 disabled:opacity-50"
+                title="Planilha padrão já preenchida com os equipamentos desta obra (para revisar e importar de volta)"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" /> Exportar na planilha
+              </button>
+            )}
+            {podeEditar && (
+              <button
+                onClick={() => setIsImportOpen(true)}
+                className="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 rounded-xl text-xs font-bold text-white flex items-center gap-1.5"
+              >
+                <Upload className="w-3.5 h-3.5" /> Importar planilha
+              </button>
+            )}
             <span className="text-xs font-semibold text-slate-500">
               {filteredEquipments.length} de {equipments.length} equipamento(s)
             </span>
@@ -295,8 +368,12 @@ export default function ObraPage() {
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
               >
                 <option value="all">Todos os Tipos de Equipamento</option>
-                {EQUIPMENT_TYPES.map(t => (
-                  <option key={t.id} value={t.id}>{t.name}</option>
+                {FAMILIAS.map(f => (
+                  <optgroup key={f.id} label={f.nome}>
+                    {TIPOS.filter(t => t.familia === f.id).map(t => (
+                      <option key={t.id} value={t.id}>{t.nome}</option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </div>
@@ -338,10 +415,7 @@ export default function ObraPage() {
             equipments={filteredEquipments}
             obra={project}
             podeEditar={podeEditar}
-            onEdit={(eq) => {
-              setEditingEquipment(eq);
-              setIsModalOpen(true);
-            }}
+            onEdit={abrirEdicao}
             onDuplicate={handleDuplicate}
             onDelete={handleDelete}
             onViewDataSheet={(eq) => setSelectedForDataSheet(eq)}
@@ -358,10 +432,7 @@ export default function ObraPage() {
               Tente alterar os filtros de busca ou cadastre um novo equipamento para esta obra.
             </p>
             {podeEditar && <button
-              onClick={() => {
-                setEditingEquipment(null);
-                setIsModalOpen(true);
-              }}
+              onClick={abrirNovo}
               className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold transition-all shadow-sm"
             >
               Adicionar Equipamento
@@ -373,16 +444,32 @@ export default function ObraPage() {
 
       {/* Modal de Criação / Edição */}
       <EquipmentModal
-        isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setEditingEquipment(null);
-        }}
+        isOpen={isModalOpen && !usaFormularioGenerico}
+        onClose={fecharModal}
         onSave={handleCreateOrUpdate}
         equipmentToEdit={editingEquipment}
         allEquipments={equipments}
         podeAprovar={podeAprovar}
         obra={project}
+        tipoInicial={tipoNovo}
+      />
+      <GenericEquipmentModal
+        isOpen={isModalOpen && usaFormularioGenerico}
+        onClose={fecharModal}
+        onSave={handleCreateOrUpdate}
+        equipmentToEdit={editingEquipment}
+        tipoId={tipoNovo}
+        allEquipments={equipments}
+        podeAprovar={podeAprovar}
+        obra={project}
+      />
+      <TipoPickerModal aberto={isPickerOpen} onFechar={() => setIsPickerOpen(false)} onEscolher={escolherTipo} />
+      <ImportarPlanilhaModal
+        aberto={isImportOpen}
+        onFechar={() => setIsImportOpen(false)}
+        equipamentos={equipments}
+        onImportar={handleImportarPlanilha}
+        onBaixarModelo={() => handleBaixarPlanilha(false)}
       />
 
       {/* Modal de Folha de Dados A4 */}
@@ -404,10 +491,7 @@ export default function ObraPage() {
         usuario={usuario}
         podeAprovar={podeAprovar}
         podeEditar={podeEditar}
-        onSelectEquipment={(eq) => {
-          setEditingEquipment(eq);
-          setIsModalOpen(true);
-        }}
+        onSelectEquipment={abrirEdicao}
       />
 
       {isObraFormOpen && (

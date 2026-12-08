@@ -1,9 +1,15 @@
 import * as XLSX from 'xlsx';
+import { tipoPorId, resumoEquipamento } from '../domain/tipos/registro';
+
+const ehVent = (eq) => { const t = tipoPorId(eq.typeId); return !t || t.familia === 'ventilacao'; };
+const rotuloStatus = (s) => (s === 'approved' ? 'APROVADO P/ COMPRAS' : s === 'pending_review' ? 'EM CONFERÊNCIA' : 'RASCUNHO');
 
 /**
  * Exporta a planilha completa para o Departamento de Compras
  */
-export function exportToPurchasingExcel(project, equipments) {
+export function exportToPurchasingExcel(project, todos) {
+  const equipments = todos.filter(ehVent);
+  const demais = todos.filter((e) => !ehVent(e));
   const wb = XLSX.utils.book_new();
 
   // 1. Matriz de dados para a planilha principal de Compras
@@ -107,11 +113,22 @@ export function exportToPurchasingExcel(project, equipments) {
     { wch: 45 }  // Obs
   ];
 
-  XLSX.utils.book_append_sheet(wb, ws, 'Equipamentos Compras');
+  XLSX.utils.book_append_sheet(wb, ws, 'Ventilação Compras');
+
+  // 1b. Demais equipamentos (água gelada, tratamento de ar, salas limpas, controle)
+  if (demais.length) {
+    const wsDemais = XLSX.utils.aoa_to_sheet([
+      ['DEMAIS EQUIPAMENTOS (detalhe completo na folha de dados de cada TAG)'],
+      ['ITEM', 'TAG', 'TIPO', 'QTD', 'APLICAÇÃO', 'FABRICANTE DE REFERÊNCIA', 'MODELO DE REFERÊNCIA', 'DADOS PRINCIPAIS', 'STATUS CONFERÊNCIA', 'OBSERVAÇÕES'],
+      ...demais.map((eq, i) => [i + 1, eq.tag || '', eq.typeName || '', eq.quantidade || 1, eq.application || '', eq.manufacturer || '', eq.model || '', resumoEquipamento(eq), rotuloStatus(eq.status), eq.comments || ''])
+    ]);
+    wsDemais['!cols'] = [{ wch: 6 }, { wch: 16 }, { wch: 28 }, { wch: 6 }, { wch: 30 }, { wch: 22 }, { wch: 24 }, { wch: 40 }, { wch: 20 }, { wch: 45 }];
+    XLSX.utils.book_append_sheet(wb, wsDemais, 'Demais Equipamentos');
+  }
 
   // 2. Aba de Resumo por Fabricante para facilitar cotações parciais
   const mfgSummary = {};
-  equipments.forEach(eq => {
+  todos.forEach(eq => {
     const m = eq.manufacturer || 'Não Definido';
     if (!mfgSummary[m]) {
       mfgSummary[m] = { count: 0, items: [] };

@@ -10,13 +10,16 @@
 //   referencia: de onde vem a exigência
 //   aplica(eq, ctx):   quando a regra vale
 //   verifica(eq, ctx): retorna null se está OK, ou a mensagem do problema
-import { sistemaDe, num, ehTrifasico, razaoDensidadeAltitude, potenciaAbsorvida, exigenciaFumaca } from './contexto';
+import { sistemaDe, num, ehTrifasico, razaoDensidadeAltitude, potenciaAbsorvida, exigenciaFumaca, ehVentilacao, temMotor } from './contexto';
+import { REGRAS_EQUIPAMENTOS } from './catalogoEquipamentos';
 
 const SEMPRE = () => true;
+const VENT = (eq) => ehVentilacao(eq);
+const MOTOR = (eq) => temMotor(eq);
 const vazio = (v) => v === '' || v === null || v === undefined;
 const naoMarcado = (v) => v !== true;
 
-export const REGRAS = [
+const REGRAS_VENTILACAO_E_MOTOR = [
   // ---------------- Comuns a equipamentos com motor ----------------
   {
     id: 'motor.potencia',
@@ -27,7 +30,7 @@ export const REGRAS = [
     status: 'a_validar',
     referencia: 'Regra Climapress: margem de 15–20% sobre a potência absorvida no ponto de operação',
     porQue: 'Se o motor for menor que a potência que o rotor absorve no ponto de operação, ele aquece e desarma. A potência correta vem da curva do fabricante, no ponto de vazão e pressão do projeto, não de estimativa.',
-    aplica: (eq) => num(eq.flowRateM3h) > 0 && num(eq.staticPressureMmca) > 0,
+    aplica: (eq) => VENT(eq) && num(eq.flowRateM3h) > 0 && num(eq.staticPressureMmca) > 0,
     verifica: (eq) => {
       const motor = num(eq.motorPowerCv) || 0;
       const { cv } = potenciaAbsorvida(eq);
@@ -44,7 +47,7 @@ export const REGRAS = [
     status: 'a_validar',
     referencia: 'Regra Climapress: margem de 15–20%',
     porQue: 'Com margem pequena, qualquer aumento de perda de carga na obra (filtro sujo, duto diferente do projeto) leva o motor à sobrecarga.',
-    aplica: (eq) => num(eq.flowRateM3h) > 0 && num(eq.staticPressureMmca) > 0,
+    aplica: (eq) => VENT(eq) && num(eq.flowRateM3h) > 0 && num(eq.staticPressureMmca) > 0,
     verifica: (eq) => {
       const motor = num(eq.motorPowerCv) || 0;
       const { cv } = potenciaAbsorvida(eq);
@@ -63,7 +66,7 @@ export const REGRAS = [
     status: 'a_validar',
     referencia: 'Boa prática de seleção',
     porQue: 'A estimativa do app usa rendimento fixo de 65%. Para conferir de verdade, informe a potência absorvida lida na curva ou no software do fabricante.',
-    aplica: SEMPRE,
+    aplica: VENT,
     verifica: (eq) => (potenciaAbsorvida(eq).origem === 'estimativa' ? 'Potência absorvida ainda é estimada (rendimento 65%). Informe o valor da curva.' : null)
   },
   {
@@ -75,7 +78,7 @@ export const REGRAS = [
     status: 'a_validar',
     referencia: 'Boa prática / exigências usuais das concessionárias',
     porQue: 'A partida direta puxa de 6 a 8 vezes a corrente nominal. Em motores a partir de 5 CV isso provoca queda de tensão na instalação e esforço mecânico na transmissão.',
-    aplica: (eq) => (num(eq.motorPowerCv) || 0) >= 5,
+    aplica: (eq) => MOTOR(eq) && (num(eq.motorPowerCv) || 0) >= 5,
     verifica: (eq) => (eq.starterType === 'Partida Direta' ? 'Use inversor, soft-starter ou estrela-triângulo.' : null)
   },
   {
@@ -87,7 +90,7 @@ export const REGRAS = [
     status: 'a_validar',
     referencia: 'Regulamentação federal de eficiência de motores elétricos trifásicos (nível IR3)',
     porQue: 'Motores trifásicos de indução comercializados no Brasil precisam atender ao rendimento mínimo IR3. A proposta deve informar o nível.',
-    aplica: (eq) => ehTrifasico(eq),
+    aplica: (eq) => MOTOR(eq) && ehTrifasico(eq),
     verifica: (eq) => (eq.motorIR3 === false ? 'Motor informado como fora do nível IR3.' : eq.motorIR3 !== true ? 'Confirme que o motor é IR3 ou superior.' : null)
   },
   {
@@ -111,7 +114,7 @@ export const REGRAS = [
     status: 'a_validar',
     referencia: 'NR-10 e NR-12 (bloqueio de energia na manutenção)',
     porQue: 'Quem faz manutenção precisa desligar e travar o equipamento junto dele, sem depender do quadro distante.',
-    aplica: SEMPRE,
+    aplica: MOTOR,
     verifica: (eq) => (naoMarcado(eq.chaveSeccionadoraLocal) ? 'Prever chave seccionadora com cadeado junto ao equipamento.' : null)
   },
   {
@@ -123,7 +126,7 @@ export const REGRAS = [
     status: 'a_validar',
     referencia: 'Boa prática (atmosfera padrão)',
     porQue: 'Em altitude o ar é menos denso: o ventilador gera menos pressão e o motor absorve menos potência que no catálogo (nível do mar). A seleção precisa ser corrigida.',
-    aplica: (eq, ctx) => (num(ctx.obra?.altitudeM) || 0) > 500,
+    aplica: (eq, ctx) => VENT(eq) && (num(ctx.obra?.altitudeM) || 0) > 500,
     verifica: (eq, ctx) => {
       if (eq.correcaoAltitude === true) return null;
       const r = razaoDensidadeAltitude(ctx.obra.altitudeM);
@@ -139,7 +142,7 @@ export const REGRAS = [
     status: 'a_validar',
     referencia: 'Boa prática',
     porQue: 'Sem isoladores, a vibração do ventilador passa para a laje e vira ruído em outros pavimentos.',
-    aplica: SEMPRE,
+    aplica: MOTOR,
     verifica: (eq) => (naoMarcado(eq.isoladoresVibracao) ? 'Avaliar coxins ou molas de isolamento.' : null)
   },
 
@@ -153,7 +156,7 @@ export const REGRAS = [
     status: 'a_validar',
     referencia: 'Curva do fabricante',
     porQue: 'À esquerda do pico de pressão da curva o ventilador fica instável (pulsação, ruído, vibração). O ponto de projeto deve ficar à direita do pico.',
-    aplica: SEMPRE,
+    aplica: VENT,
     verifica: (eq) => (eq.pontoEstavelCurva === 'nao' ? 'Ponto de operação na região instável da curva.' : null)
   },
   {
@@ -165,7 +168,7 @@ export const REGRAS = [
     status: 'a_validar',
     referencia: 'Curva do fabricante',
     porQue: 'Sem olhar a curva não dá para saber se o ventilador vai operar estável. Abra a curva do modelo e confira onde cai o ponto.',
-    aplica: SEMPRE,
+    aplica: VENT,
     verifica: (eq) => (vazio(eq.pontoEstavelCurva) ? 'Informe se o ponto está à direita do pico de pressão.' : null)
   },
   {
@@ -177,7 +180,7 @@ export const REGRAS = [
     status: 'a_validar',
     referencia: 'Boa prática: até 10 pontos percentuais abaixo do rendimento máximo',
     porQue: 'Longe do rendimento máximo o ventilador gasta mais energia e faz mais ruído. Às vezes um tamanho acima ou abaixo resolve.',
-    aplica: (eq) => num(eq.rendimentoPct) !== null && num(eq.rendimentoMaxPct) !== null,
+    aplica: (eq) => VENT(eq) && num(eq.rendimentoPct) !== null && num(eq.rendimentoMaxPct) !== null,
     verifica: (eq) => {
       const dif = num(eq.rendimentoMaxPct) - num(eq.rendimentoPct);
       return dif > 10 ? `Rendimento ${eq.rendimentoPct}% está ${dif} pontos abaixo do máximo (${eq.rendimentoMaxPct}%).` : null;
@@ -204,7 +207,7 @@ export const REGRAS = [
     status: 'a_validar',
     referencia: 'Folha de dados padrão Climapress',
     porQue: 'Sem temperatura de operação e velocidade de descarga o fornecedor seleciona outro equipamento e a comparação entre propostas fica impossível.',
-    aplica: SEMPRE,
+    aplica: VENT,
     verifica: (eq) => {
       const falta = [];
       if (num(eq.temperaturaOperacaoC) === null) falta.push('temperatura de operação');
@@ -233,7 +236,7 @@ export const REGRAS = [
     status: 'a_validar',
     referencia: 'NBR 16401-3 (qualidade do ar interior); NBR 7256 em estabelecimentos de saúde',
     porQue: 'Ar externo insuflado sem filtro leva poeira e poluentes para dentro e suja serpentinas e dutos.',
-    aplica: (eq) => /renovação|insuflamento/i.test(eq.application || ''),
+    aplica: (eq) => VENT(eq) && /renovação|insuflamento/i.test(eq.application || ''),
     verifica: (eq) => (eq.filterType === 'Sem Filtro' || vazio(eq.filterType) ? 'Insuflamento de ar externo sem filtro.' : null)
   },
   {
@@ -447,3 +450,5 @@ export const REGRAS = [
     }
   }
 ];
+
+export const REGRAS = [...REGRAS_VENTILACAO_E_MOTOR, ...REGRAS_EQUIPAMENTOS];

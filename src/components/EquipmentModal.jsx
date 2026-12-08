@@ -43,7 +43,8 @@ export default function EquipmentModal({
   equipmentToEdit,
   allEquipments,
   podeAprovar = false,
-  obra = {}
+  obra = {},
+  tipoInicial = null
 }) {
   const [formData, setFormData] = useState({
     tag: '',
@@ -85,11 +86,15 @@ export default function EquipmentModal({
       setFormData({ ...equipmentToEdit });
     } else {
       // Gerar TAG sugerido automático
-      const prefix = 'VAE';
-      const count = allEquipments.length + 1;
-      const suggestedTag = `${prefix}-01-0${count}`;
+      const tipo = EQUIPMENT_TYPES.find(t => t.id === tipoInicial) || EQUIPMENT_TYPES.find(t => t.id === 'caixa_ventilacao') || EQUIPMENT_TYPES[0];
+      const count = allEquipments.filter(e => e.typeId === tipo.id).length + 1;
+      const suggestedTag = `${tipo.tagPrefix}-01-${count < 10 ? '0' + count : count}`;
       setFormData(prev => ({
         ...prev,
+        typeId: tipo.id,
+        typeName: tipo.name,
+        rotorType: tipo.typicalRotors?.[0] || prev.rotorType,
+        ...(tipo.id === 'pressurizacao_escada' ? { application: 'Pressurização de Escadas de Emergência', hasDamper: true, starterType: 'Inversor de Frequência (VFD)' } : {}),
         tag: suggestedTag,
         flowRateM3h: 3000,
         flowRateCfm: m3hToCfm(3000),
@@ -100,7 +105,7 @@ export default function EquipmentModal({
         status: 'pending_review'
       }));
     }
-  }, [equipmentToEdit, isOpen]);
+  }, [equipmentToEdit, isOpen, tipoInicial]);
 
   if (!isOpen) return null;
 

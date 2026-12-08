@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Copy, Edit2, Trash2, FileText, CheckCircle, Clock, AlertCircle, ShieldAlert, ShieldCheck, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 import { avaliar } from '../domain/regras/motor';
+import { resumoEquipamento } from '../domain/tipos/registro';
 
 const STATUS = {
   approved: { rotulo: 'Aprovado', classe: 'bg-emerald-100 text-emerald-800 border-emerald-300', Icone: CheckCircle, ordem: 2 },
@@ -18,9 +19,8 @@ const COLUNAS = [
   { id: 'tag', rotulo: 'TAG', valor: (l) => l.eq.tag || '' },
   { id: 'tipo', rotulo: 'Equipamento', valor: (l) => l.eq.typeName || '' },
   { id: 'fabricante', rotulo: 'Fabricante', valor: (l) => l.eq.manufacturer || '' },
-  { id: 'vazao', rotulo: 'Vazão (m³/h)', valor: (l) => Number(l.eq.flowRateM3h) || 0, numero: true },
-  { id: 'pressao', rotulo: 'Pressão (mmca)', valor: (l) => Number(l.eq.staticPressureMmca) || 0, numero: true },
-  { id: 'motor', rotulo: 'Motor (CV)', valor: (l) => Number(l.eq.motorPowerCv) || 0, numero: true },
+  { id: 'qtd', rotulo: 'Qtd', valor: (l) => Number(l.eq.quantidade) || 1, numero: true },
+  { id: 'dados', rotulo: 'Dados principais', valor: (l) => l.resumo },
   { id: 'conferencia', rotulo: 'Conferência', valor: (l) => l.bloq * 100 + l.alert },
   { id: 'status', rotulo: 'Status', valor: (l) => STATUS[l.eq.status]?.ordem ?? 0 }
 ];
@@ -33,6 +33,7 @@ export default function EquipmentTable({ equipments, obra, podeEditar, onEdit, o
       const av = avaliar(eq, obra);
       return {
         eq,
+        resumo: resumoEquipamento(eq),
         bloq: av.bloqueios.filter((b) => !b.resolvida).length,
         alert: av.alertas.filter((a) => !a.resolvida).length
       };
@@ -69,7 +70,7 @@ export default function EquipmentTable({ equipments, obra, podeEditar, onEdit, o
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
-          {linhas.map(({ eq, bloq, alert }) => {
+          {linhas.map(({ eq, resumo, bloq, alert }) => {
             const st = STATUS[eq.status] || STATUS.draft;
             return (
               <tr key={eq.id} className="hover:bg-sky-50/40 transition-colors">
@@ -82,9 +83,8 @@ export default function EquipmentTable({ equipments, obra, podeEditar, onEdit, o
                   <div className="font-semibold text-slate-800">{eq.manufacturer}</div>
                   <div className="text-[11px] text-slate-500 truncate max-w-[160px]" title={eq.model}>{eq.model || 'Modelo sob consulta'}</div>
                 </td>
-                <td className="px-2.5 py-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">{fmt(eq.flowRateM3h)}</td>
-                <td className="px-2.5 py-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">{fmt(eq.staticPressureMmca, 1)}</td>
-                <td className="px-2.5 py-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">{fmt(eq.motorPowerCv, 1)}</td>
+                <td className="px-2.5 py-2.5 text-right font-mono font-bold text-slate-900">{fmt(eq.quantidade || 1)}</td>
+                <td className="px-2.5 py-2.5 font-semibold text-slate-800 min-w-[180px]">{resumo || '—'}</td>
                 <td className="px-2.5 py-2.5 whitespace-nowrap">
                   {bloq === 0 && alert === 0 ? (
                     <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold"><ShieldCheck className="w-3.5 h-3.5" /> OK</span>
