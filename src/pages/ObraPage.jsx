@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Header from '../components/Header';
-import EquipmentCard from '../components/EquipmentCard';
+import EquipmentTable from '../components/EquipmentTable';
 import EquipmentModal from '../components/EquipmentModal';
 import DataSheetModal from '../components/DataSheetModal';
 import ChecklistDrawer from '../components/ChecklistDrawer';
@@ -332,25 +332,20 @@ export default function ObraPage() {
           </div>
         </div>
 
-        {/* Equipment Cards Grid */}
+        {/* Lista de equipamentos em tabela */}
         {filteredEquipments.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {filteredEquipments.map(equipment => (
-              <EquipmentCard
-                key={equipment.id}
-                equipment={equipment}
-                onEdit={(eq) => {
-                  setEditingEquipment(eq);
-                  setIsModalOpen(true);
-                }}
-                onDuplicate={handleDuplicate}
-                onDelete={handleDelete}
-                onViewDataSheet={(eq) => setSelectedForDataSheet(eq)}
-                podeEditar={podeEditar}
-                obra={project}
-              />
-            ))}
-          </div>
+          <EquipmentTable
+            equipments={filteredEquipments}
+            obra={project}
+            podeEditar={podeEditar}
+            onEdit={(eq) => {
+              setEditingEquipment(eq);
+              setIsModalOpen(true);
+            }}
+            onDuplicate={handleDuplicate}
+            onDelete={handleDelete}
+            onViewDataSheet={(eq) => setSelectedForDataSheet(eq)}
+          />
         ) : (
           <div className="bg-white rounded-3xl p-12 text-center border-2 border-dashed border-slate-300">
             <div className="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto text-slate-400 mb-3">
