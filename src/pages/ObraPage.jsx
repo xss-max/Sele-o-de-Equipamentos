@@ -11,6 +11,7 @@ import { avaliar } from '../domain/regras/motor';
 import GenericEquipmentModal from '../components/GenericEquipmentModal';
 import TipoPickerModal from '../components/TipoPickerModal';
 import ImportarPlanilhaModal from '../components/ImportarPlanilhaModal';
+import ExportarPlanilhaModal from '../components/ExportarPlanilhaModal';
 import { TIPOS, FAMILIAS, tipoPorId } from '../domain/tipos/registro';
 import { baixarPlanilhaPadrao } from '../domain/planilha/modelo';
 
@@ -23,7 +24,7 @@ import {
   removerEquipamento
 } from '../dados/repositorio';
 import { usePerfil } from '../perfis/PerfilContext';
-import { Search, Wind, ArrowLeft, Loader2, Settings2, FileSpreadsheet, Upload } from 'lucide-react';
+import { Search, Wind, ArrowLeft, Loader2, Settings2, Upload } from 'lucide-react';
 
 export default function ObraPage() {
   const { obraId } = useParams();
@@ -65,7 +66,7 @@ export default function ObraPage() {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [tipoNovo, setTipoNovo] = useState(null);
-  const [gerandoPlanilha, setGerandoPlanilha] = useState(false);
+  const [isExportPlanilhaOpen, setIsExportPlanilhaOpen] = useState(false);
 
   // Abre o formulário certo para o tipo (ventilação usa o formulário detalhado antigo)
   const abrirNovo = () => {
@@ -89,14 +90,11 @@ export default function ObraPage() {
   const tipoDoModal = tipoPorId(editingEquipment?.typeId || tipoNovo);
   const usaFormularioGenerico = !!tipoDoModal && !tipoDoModal.formularioProprio;
 
-  const handleBaixarPlanilha = async (comEquipamentos) => {
-    setGerandoPlanilha(true);
+  const handleGerarPlanilha = async ({ tipos, comDados }) => {
     try {
-      await baixarPlanilhaPadrao({ obra: project, equipamentos: comEquipamentos ? equipments : [] });
+      await baixarPlanilhaPadrao({ obra: project, tipos, equipamentos: comDados ? equipments : [] });
     } catch (err) {
       alert('Não foi possível gerar a planilha: ' + err.message);
-    } finally {
-      setGerandoPlanilha(false);
     }
   };
 
@@ -266,6 +264,7 @@ export default function ObraPage() {
         onNewEquipment={abrirNovo}
         onOpenExport={() => setIsExportModalOpen(true)}
         onOpenChecklist={() => setIsChecklistOpen(true)}
+        onOpenPlanilha={() => setIsExportPlanilhaOpen(true)}
         equipments={equipments}
         onExportJson={handleExportJson}
         onImportJson={handleImportJson}
@@ -303,24 +302,6 @@ export default function ObraPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => handleBaixarPlanilha(false)}
-              disabled={gerandoPlanilha}
-              className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl text-xs font-bold text-emerald-800 flex items-center gap-1.5 disabled:opacity-50"
-              title="Planilha Excel com uma aba por tipo de equipamento, listas suspensas e explicação de cada campo"
-            >
-              {gerandoPlanilha ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileSpreadsheet className="w-3.5 h-3.5" />} Planilha padrão
-            </button>
-            {equipments.length > 0 && (
-              <button
-                onClick={() => handleBaixarPlanilha(true)}
-                disabled={gerandoPlanilha}
-                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 flex items-center gap-1.5 disabled:opacity-50"
-                title="Planilha padrão já preenchida com os equipamentos desta obra (para revisar e importar de volta)"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5" /> Exportar na planilha
-              </button>
-            )}
             {podeEditar && (
               <button
                 onClick={() => setIsImportOpen(true)}
@@ -469,7 +450,16 @@ export default function ObraPage() {
         onFechar={() => setIsImportOpen(false)}
         equipamentos={equipments}
         onImportar={handleImportarPlanilha}
-        onBaixarModelo={() => handleBaixarPlanilha(false)}
+        onBaixarModelo={() => {
+          setIsImportOpen(false);
+          setIsExportPlanilhaOpen(true);
+        }}
+      />
+      <ExportarPlanilhaModal
+        aberto={isExportPlanilhaOpen}
+        onFechar={() => setIsExportPlanilhaOpen(false)}
+        equipamentos={equipments}
+        onGerar={handleGerarPlanilha}
       />
 
       {/* Modal de Folha de Dados A4 */}

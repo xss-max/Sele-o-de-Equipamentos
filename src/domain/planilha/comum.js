@@ -1,11 +1,14 @@
 // Constantes compartilhadas entre o gerador da planilha padrão e a importação
-export const VERSAO_PLANILHA = 1;
+export const VERSAO_PLANILHA = 2;
 export const ABA_MAPA = '_mapa';
 export const ABA_LISTAS = '_listas';
 export const ABA_INSTRUCOES = 'Instruções';
-export const LINHA_ROTULOS = 1;
-export const LINHA_CHAVES = 2; // oculta: id de cada campo
-export const PRIMEIRA_LINHA_DADOS = 3;
+export const LINHA_TITULO = 1;
+export const LINHA_AJUDA = 2;
+export const LINHA_GRUPOS = 3;
+export const LINHA_ROTULOS = 4;
+export const LINHA_CHAVES = 5; // oculta: id de cada campo
+export const PRIMEIRA_LINHA_DADOS = 6;
 export const ULTIMA_LINHA_VALIDACAO = 500;
 
 // Nome da aba: "CH - Chiller" (Excel: até 31 caracteres, sem : \ / ? * [ ])
@@ -19,7 +22,8 @@ const NOMES_CURTOS = {
   bibo: 'BIBO',
   ahu: 'Climatizadora',
   vrf: 'VRF',
-  difusor: 'Difusor ou grelha'
+  difusor: 'Difusor ou grelha',
+  desumidificador: 'Desumidificador'
 };
 
 export function nomeAba(tipo) {

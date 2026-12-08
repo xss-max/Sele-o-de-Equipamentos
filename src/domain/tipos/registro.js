@@ -258,6 +258,31 @@ const TIPOS_NOVOS = [
     ],
     resumo: (eq) => juntar(com(eq.capacidadeTotalKw, 'kW'), com(eq.vazaoArM3h, 'm³/h'))
   })),
+  {
+    id: 'desumidificador', nome: 'Desumidificador (DHU)', familia: 'ar', prefixo: 'DHU', temMotor: true,
+    campos: [
+      ...camposIdentificacao(),
+      lista('tecnologiaDhu', 'Tecnologia', ['Refrigeração (serpentina fria)', 'Dessecante (rotor)', 'Híbrido (serpentina + rotor)'], { obrigatorio: true, grupo: 'Seleção', porQue: 'Desumidificador por refrigeração não chega a ponto de orvalho muito baixo (a serpentina congela). Para ar muito seco usa-se rotor dessecante.' }),
+      num('capacidadeKgH', 'Capacidade de remoção de umidade', 'kg/h', { obrigatorio: true, grupo: 'Seleção', porQue: 'É a água retirada do ar por hora, nas condições de entrada do projeto. Capacidade de catálogo em outra condição não serve para comparar.' }),
+      num('vazaoProcessoM3h', 'Vazão de ar de processo', 'm³/h', { obrigatorio: true, grupo: 'Seleção' }),
+      num('entradaTbsC', 'Ar de entrada: bulbo seco', '°C', { grupo: 'Condições', porQue: 'A capacidade muda muito com a temperatura e a umidade do ar que entra. Sem elas, propostas não são comparáveis.' }),
+      num('entradaUrPct', 'Ar de entrada: umidade relativa', '%', { grupo: 'Condições' }),
+      num('saidaPontoOrvalhoC', 'Ar de saída: ponto de orvalho', '°C', { grupo: 'Condições', porQue: 'Define quão seco o ar sai. Abaixo de cerca de 10 °C o modelo por refrigeração não atende.' }),
+      num('ambienteUrAlvoPct', 'Umidade relativa desejada no ambiente', '%', { grupo: 'Condições' }),
+      lista('reativacao', 'Reativação (dessecante)', ['Não se aplica', 'Elétrica', 'Gás', 'Vapor', 'Água quente', 'Calor recuperado'], { grupo: 'Reativação', porQue: 'O rotor dessecante precisa de ar quente para secar. A fonte de calor pesa na energia e na instalação.' }),
+      num('vazaoReativacaoM3h', 'Vazão de ar de reativação', 'm³/h', { grupo: 'Reativação' }),
+      num('potenciaReativacaoKw', 'Potência de reativação', 'kW', { grupo: 'Reativação' }),
+      simnao('dutoReativacaoExterno', 'Ar de reativação descarregado para fora', { grupo: 'Reativação', porQue: 'O ar de reativação sai quente e úmido. Se voltar para dentro do prédio, desfaz o trabalho do equipamento.' }),
+      lista('fluidoRefrigerante', 'Fluido refrigerante', REFRIGERANTES, { grupo: 'Construção' }),
+      lista('filtragem', 'Filtragem', FILTRAGEM_AR, { grupo: 'Construção' }),
+      simnao('drenoSifao', 'Dreno de condensado com sifão', { grupo: 'Construção' }),
+      num('ruidoDbA', 'Ruído', 'dB(A)', { grupo: 'Construção' }),
+      ...camposEletricos(),
+      num('potenciaEletricaKw', 'Potência elétrica total', 'kW', { grupo: 'Elétrica' }),
+      ...campoObservacoes()
+    ],
+    resumo: (eq) => juntar(com(eq.capacidadeKgH, 'kg/h', 1), com(eq.vazaoProcessoM3h, 'm³/h'), eq.tecnologiaDhu && String(eq.tecnologiaDhu).split(' ')[0])
+  },
   ...['split', 'vrf'].map((id) => ({
     id, nome: id === 'vrf' ? 'VRF (sistema)' : 'Split', familia: 'ar', prefixo: id === 'vrf' ? 'VRF' : 'SP', temMotor: false,
     campos: [

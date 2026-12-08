@@ -23,6 +23,7 @@ export default function Header({
   onNewEquipment,
   onOpenExport,
   onOpenChecklist,
+  onOpenPlanilha,
   equipments,
   onExportJson,
   onImportJson,
@@ -66,6 +67,16 @@ export default function Header({
                 </button>}
               </h1>
             </div>
+            {onOpenPlanilha && (
+              <button
+                onClick={onOpenPlanilha}
+                className="ml-2 self-center flex items-center gap-2 px-3.5 py-2 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 rounded-xl text-xs font-bold transition-all active:scale-95 whitespace-nowrap"
+                title="Gerar a planilha padrão de levantamento escolhendo os tipos de equipamento"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                <span>Exportar planilha</span>
+              </button>
+            )}
           </div>
 
           {/* Quick Metrics & Actions */}

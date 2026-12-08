@@ -43,4 +43,12 @@ describe('regras dos demais equipamentos', () => {
     expect(avaliar({ ...base, resistenciaFogoMin: 90, resistenciaFogoExigidaMin: 120 }, {}).bloqueios.map((b) => b.regraId)).toContain('dp.fogo');
     expect(ids(avaliar({ ...base, funcao: 'Regulagem' }, {}))).not.toContain('dp.fogo');
   });
+
+  it('desumidificador dessecante exige reativação definida e descarga externa', () => {
+    const base = { typeId: 'desumidificador', tag: 'DHU-01', tecnologiaDhu: 'Dessecante (rotor)' };
+    expect(avaliar(base, {}).bloqueios.map((b) => b.regraId)).toContain('dhu.reativacao');
+    expect(avaliar({ ...base, reativacao: 'Elétrica', dutoReativacaoExterno: true }, {}).bloqueios.map((b) => b.regraId)).not.toContain('dhu.reativacao');
+    const refrig = { typeId: 'desumidificador', tag: 'DHU-02', tecnologiaDhu: 'Refrigeração (serpentina fria)', saidaPontoOrvalhoC: 5 };
+    expect(ids(avaliar(refrig, {}))).toContain('dhu.tecnologia');
+  });
 });

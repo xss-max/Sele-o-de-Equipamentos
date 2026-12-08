@@ -108,7 +108,7 @@ export default function ImportarPlanilhaModal({ aberto, onFechar, equipamentos, 
             </label>
             {arquivo && <span className="text-xs font-semibold text-slate-700">{arquivo}</span>}
             <button type="button" onClick={onBaixarModelo} className="ml-auto text-xs font-bold text-sky-700 hover:text-sky-900 flex items-center gap-1">
-              <Download className="w-3.5 h-3.5" /> Baixar planilha padrão em branco
+              <Download className="w-3.5 h-3.5" /> Exportar planilha padrão
             </button>
           </div>
 
@@ -121,7 +121,7 @@ export default function ImportarPlanilhaModal({ aberto, onFechar, equipamentos, 
                 <p key={i} className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2 flex gap-1.5"><AlertCircle className="w-4 h-4 shrink-0" /> {a}</p>
               ))}
               {totalLinhas === 0 ? (
-                <p className="text-xs text-slate-600">Nenhuma linha preenchida encontrada. Preencha a partir da linha 3 de cada aba.</p>
+                <p className="text-xs text-slate-600">Nenhuma linha preenchida encontrada. Preencha as linhas brancas abaixo do cabeçalho de cada aba.</p>
               ) : (
                 <div className="space-y-2">
                   {leitura.abas.map((a) => <Aba key={a.aba} a={a} />)}

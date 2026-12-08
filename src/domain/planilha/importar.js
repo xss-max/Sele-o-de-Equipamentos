@@ -84,9 +84,9 @@ export function lerPlanilhaPadrao(dados) {
     }
     const idsValidos = new Set(tipo.campos.map((c) => c.id));
     // linha das chaves (oculta): a primeira que contém "tag" e só ids conhecidos
-    const iChaves = linhasBrutas.findIndex((l, i) => i < 6 && l && l.includes('tag') && l.filter((c) => !vazio(c)).every((c) => idsValidos.has(c)));
+    const iChaves = linhasBrutas.findIndex((l, i) => i < 10 && l && l.includes('tag') && l.filter((c) => !vazio(c)).every((c) => idsValidos.has(c)));
     if (iChaves < 0) {
-      avisos.push(`Aba “${nome}” ignorada: linha de controle (linha 2, oculta) não encontrada. Use a planilha padrão gerada pelo app.`);
+      avisos.push(`Aba “${nome}” ignorada: linha de controle oculta (ids dos campos) não encontrada. Use a planilha padrão gerada pelo app.`);
       continue;
     }
     const chaves = linhasBrutas[iChaves];

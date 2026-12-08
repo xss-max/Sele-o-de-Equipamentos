@@ -27,6 +27,14 @@ describe('planilha padrão', () => {
     expect(new Set(TIPOS.map(nomeAba)).size).toBe(TIPOS.length);
   });
 
+  it('gera só as abas escolhidas e sem cabeçalho congelado', async () => {
+    const escolhidos = [tipoPorId('desumidificador'), tipoPorId('bomba')];
+    const wb = montarPlanilhaPadrao(ExcelJS, { tipos: escolhidos });
+    const visiveis = wb.worksheets.filter((w) => w.state === 'visible').map((w) => w.name);
+    expect(visiveis).toEqual(['Instruções', 'DHU - Desumidificador', 'BAG - Bomba hidráulica']);
+    for (const w of wb.worksheets) expect((w.views || []).some((v) => v.state === 'frozen')).toBe(false);
+  });
+
   it('planilha vazia não gera linhas', async () => {
     const leitura = lerPlanilhaPadrao(await gerar());
     expect(leitura.abas).toHaveLength(0);

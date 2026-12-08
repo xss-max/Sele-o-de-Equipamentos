@@ -38,7 +38,7 @@ export const REGRAS_EQUIPAMENTOS = [
     id: 'refrig.hcfc', grupo: 'Refrigeração', titulo: 'Fluido refrigerante HCFC', nivel: 'bloqueio', fonte: 'norma',
     referencia: 'Programa Brasileiro de Eliminação dos HCFCs (Protocolo de Montreal)',
     porQue: 'O R-22 está em eliminação: equipamento novo com ele fica sem gás para manutenção e fora da legislação.',
-    aplica: de('chiller', 'split', 'vrf'),
+    aplica: de('chiller', 'split', 'vrf', 'desumidificador'),
     verifica: (eq) => (eq.fluidoRefrigerante === 'R-22' ? 'R-22 não deve ser especificado em equipamento novo.' : null)
   }),
 
@@ -295,6 +295,32 @@ export const REGRAS_EQUIPAMENTOS = [
   }),
 
   // ---------- Split / VRF ----------
+  r({
+    id: 'dhu.condicoes', grupo: 'Desumidificador', titulo: 'Capacidade nas condições do projeto', nivel: 'alerta', fonte: 'bp',
+    referencia: 'Boa prática: capacidade declarada na condição de entrada do projeto',
+    porQue: 'A remoção de umidade varia muito com a temperatura e a umidade de entrada; sem elas as propostas não são comparáveis.',
+    aplica: de('desumidificador'),
+    verifica: (eq) => (num(eq.entradaTbsC) === null || num(eq.entradaUrPct) === null ? 'Informe bulbo seco e umidade relativa do ar de entrada.' : null)
+  }),
+  r({
+    id: 'dhu.tecnologia', grupo: 'Desumidificador', titulo: 'Tecnologia x ponto de orvalho', nivel: 'alerta', fonte: 'bp',
+    referencia: 'Boa prática: refrigeração até ~10 °C de ponto de orvalho; abaixo, dessecante',
+    porQue: 'Abaixo de cerca de 10 °C de ponto de orvalho a serpentina congela; a solução usual é rotor dessecante.',
+    aplica: (eq) => de('desumidificador')(eq) && String(eq.tecnologiaDhu || '').startsWith('Refrigeração') && num(eq.saidaPontoOrvalhoC) !== null,
+    verifica: (eq) => (num(eq.saidaPontoOrvalhoC) < 10 ? `Ponto de orvalho de saída ${eq.saidaPontoOrvalhoC} °C é baixo para desumidificação por refrigeração. Avaliar dessecante.` : null)
+  }),
+  r({
+    id: 'dhu.reativacao', grupo: 'Desumidificador', titulo: 'Reativação do dessecante', nivel: 'bloqueio', fonte: 'bp',
+    referencia: 'Boa prática: fonte de reativação definida e ar descarregado para o exterior',
+    porQue: 'Sem fonte de calor definida não há como instalar; ar de reativação devolvido ao prédio traz de volta a umidade retirada.',
+    aplica: (eq) => de('desumidificador')(eq) && /Dessecante|Híbrido/.test(String(eq.tecnologiaDhu || '')),
+    verifica: (eq) => {
+      const f = [];
+      if (!eq.reativacao || eq.reativacao === 'Não se aplica') f.push('defina a fonte de reativação');
+      if (eq.dutoReativacaoExterno !== true) f.push('confirme a descarga do ar de reativação para fora');
+      return f.length ? `Dessecante: ${f.join(' e ')}.` : null;
+    }
+  }),
   r({
     id: 'rf.tubulacao', grupo: 'Split / VRF', titulo: 'Limites de tubulação', nivel: 'alerta', fonte: 'bp',
     referencia: 'Manual do fabricante',

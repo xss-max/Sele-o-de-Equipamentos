@@ -1,17 +1,28 @@
 // Gera a PLANILHA PADRÃO DE LEVANTAMENTO (.xlsx) a partir do registro de tipos.
-// Uma aba por tipo de equipamento, com listas suspensas, campos obrigatórios
-// destacados e a explicação de cada campo como comentário no cabeçalho.
-// Funciona no navegador (import dinâmico do exceljs) e no Node (testes).
+// Uma aba por tipo de equipamento, com faixa de título, grupos coloridos,
+// listas suspensas, obrigatórios em laranja e a explicação de cada campo
+// como comentário no cabeçalho. Funciona no navegador e no Node (testes).
 import { TIPOS, FAMILIAS, opcoesDoCampo } from '../tipos/registro';
 import {
   VERSAO_PLANILHA, ABA_MAPA, ABA_LISTAS, ABA_INSTRUCOES,
-  LINHA_ROTULOS, LINHA_CHAVES, PRIMEIRA_LINHA_DADOS, ULTIMA_LINHA_VALIDACAO,
+  LINHA_TITULO, LINHA_AJUDA, LINHA_GRUPOS, LINHA_ROTULOS, LINHA_CHAVES, PRIMEIRA_LINHA_DADOS, ULTIMA_LINHA_VALIDACAO,
   nomeAba, rotuloColuna
 } from './comum';
 
-const COR_CABECALHO = 'FF0F172A';
-const COR_OBRIGATORIO = 'FFB45309';
-const COR_GRUPO = ['FFE0F2FE', 'FFF1F5F9'];
+// Cores por família: [forte, clara, clara alternativa]
+const CORES_FAMILIA = {
+  ventilacao: ['FF0369A1', 'FFE0F2FE', 'FFBAE6FD'],
+  agua: ['FF1D4ED8', 'FFDBEAFE', 'FFBFDBFE'],
+  ar: ['FF0F766E', 'FFCCFBF1', 'FF99F6E4'],
+  limpa: ['FF6D28D9', 'FFEDE9FE', 'FFDDD6FE'],
+  controle: ['FF475569', 'FFF1F5F9', 'FFE2E8F0']
+};
+const COR_ESCURA = 'FF0F172A';
+const COR_OBRIGATORIO = 'FFEA580C';
+const COR_LINHA_PAR = 'FFF8FAFC';
+const LINHAS_FORMATADAS = 60;
+const BORDA = { style: 'thin', color: { argb: 'FFCBD5E1' } };
+const BORDAS = { top: BORDA, left: BORDA, bottom: BORDA, right: BORDA };
 
 function letraColuna(n) {
   let s = '';
@@ -22,6 +33,8 @@ function letraColuna(n) {
   }
   return s;
 }
+
+const solido = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
 
 function valorParaCelula(campo, v) {
   if (v === undefined || v === null || v === '') return null;
@@ -37,58 +50,90 @@ function valorParaCelula(campo, v) {
   return String(v);
 }
 
+function montarInstrucoes(wb, tipos, obra) {
+  const ins = wb.addWorksheet(ABA_INSTRUCOES, { properties: { tabColor: { argb: COR_ESCURA } }, views: [{ showGridLines: false }] });
+  ins.pageSetup = { fitToPage: true, fitToWidth: 1, fitToHeight: 0, orientation: 'landscape' };
+  ins.getColumn(1).width = 3;
+  ins.getColumn(2).width = 30;
+  ins.getColumn(3).width = 100;
+  let r = 1;
+
+  const faixa = (texto, { cor = COR_ESCURA, tamanho = 12, altura = 22, corTexto = 'FFFFFFFF' } = {}) => {
+    ins.mergeCells(r, 2, r, 3);
+    const c = ins.getCell(r, 2);
+    c.value = texto;
+    c.fill = solido(cor);
+    c.font = { bold: true, size: tamanho, color: { argb: corTexto } };
+    c.alignment = { vertical: 'middle', indent: 1 };
+    ins.getRow(r).height = altura;
+    r++;
+  };
+  const par = (a, b, { corA, corTextoA = 'FF0F172A' } = {}) => {
+    const ca = ins.getCell(r, 2);
+    const cb = ins.getCell(r, 3);
+    ca.value = a;
+    cb.value = b;
+    ca.font = { bold: true, color: { argb: corTextoA } };
+    if (corA) ca.fill = solido(corA);
+    ca.alignment = { vertical: 'middle', indent: 1, wrapText: true };
+    cb.alignment = { vertical: 'middle', wrapText: true };
+    ca.border = BORDAS;
+    cb.border = BORDAS;
+    ins.getRow(r).height = Math.max(20, Math.ceil(String(b).length / 105) * 16);
+    r++;
+  };
+  const texto = (t) => {
+    ins.mergeCells(r, 2, r, 3);
+    const c = ins.getCell(r, 2);
+    c.value = t;
+    c.alignment = { wrapText: true, vertical: 'middle', indent: 1 };
+    ins.getRow(r).height = Math.max(20, Math.ceil(t.length / 130) * 16);
+    r++;
+  };
+
+  faixa('CLIMAPRESS · Planilha Padrão de Levantamento de Equipamentos HVAC', { tamanho: 16, altura: 34 });
+  faixa(`Modelo v${VERSAO_PLANILHA} · gerada em ${new Date().toLocaleDateString('pt-BR')}${obra ? ` · Obra: ${[obra.codigo, obra.projectName, obra.clientName].filter(Boolean).join(' · ')}` : ''}`,
+    { cor: 'FFE2E8F0', corTexto: 'FF334155', tamanho: 10, altura: 20 });
+  r++;
+
+  faixa('COMO PREENCHER', { cor: 'FF0284C7' });
+  [
+    '1. Cada aba é um tipo de equipamento. Preencha uma linha por equipamento (uma TAG por linha), nas linhas brancas e cinza abaixo do cabeçalho.',
+    '2. Passe o mouse sobre o cabeçalho de cada coluna para ver o comentário “Por que importa?”.',
+    '3. Colunas de lista só aceitam os valores da lista suspensa. Em números, digite só o número (a unidade está no cabeçalho). Vírgula ou ponto decimal são aceitos.',
+    '4. Não renomeie as abas, não apague linhas do cabeçalho e não mude a ordem das colunas: o app usa isso para ler a planilha.',
+    '5. No app, abra a obra e use “Importar planilha”. O app mostra uma prévia com os erros por linha antes de gravar. TAG que já existe na obra é atualizada; linha sem alteração fica como está.',
+    '6. Tudo que é importado ou alterado entra como “Em conferência”. A aprovação é feita no app, com o registro de quem aprovou e quando.'
+  ].forEach(texto);
+  r++;
+
+  faixa('LEGENDA', { cor: 'FF0284C7' });
+  par('Laranja', 'Campo obrigatório. Sem ele a linha não é importada.', { corA: COR_OBRIGATORIO, corTextoA: 'FFFFFFFF' });
+  par('Escuro', 'Campo opcional, mas quanto mais completo, melhor a conferência automática.', { corA: COR_ESCURA, corTextoA: 'FFFFFFFF' });
+  par('Faixa colorida', 'Grupo de campos (ex.: Identificação, Elétrica). A cor da aba indica a família do equipamento.', { corA: CORES_FAMILIA.ar[1] });
+  r++;
+
+  faixa('ABAS DESTA PLANILHA', { cor: 'FF0284C7' });
+  FAMILIAS.forEach((f) => {
+    const ts = tipos.filter((t) => t.familia === f.id);
+    if (ts.length) par(f.nome, ts.map(nomeAba).join('   ·   '), { corA: CORES_FAMILIA[f.id][1] });
+  });
+}
+
 /**
  * @param {object} ExcelJS  módulo exceljs
  * @param {object} opcoes   { tipos, obra, equipamentos }  (equipamentos: preenche as abas com os itens da obra)
- * @returns workbook do exceljs
  */
 export function montarPlanilhaPadrao(ExcelJS, { tipos = TIPOS, obra = null, equipamentos = [] } = {}) {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Climapress - Seleção de Equipamentos';
   wb.created = new Date();
 
-  // ---------- Instruções ----------
-  const ins = wb.addWorksheet(ABA_INSTRUCOES, { properties: { tabColor: { argb: 'FF0284C7' } } });
-  ins.pageSetup = { fitToPage: true, fitToWidth: 1, fitToHeight: 0, orientation: 'landscape' };
-  ins.getColumn(1).width = 4;
-  ins.getColumn(2).width = 34;
-  ins.getColumn(3).width = 90;
-  let r = 1;
-  const linha = (a, b, estilo = {}) => {
-    const row = ins.getRow(r++);
-    row.getCell(2).value = a;
-    row.getCell(3).value = b;
-    row.getCell(3).alignment = { wrapText: true, vertical: 'top' };
-    row.getCell(2).alignment = { vertical: 'top' };
-    if (estilo.titulo) row.getCell(2).font = { bold: true, size: 16, color: { argb: COR_CABECALHO } };
-    if (estilo.negrito) row.getCell(2).font = { bold: true };
-    return row;
-  };
-  linha('Planilha Padrão de Levantamento de Equipamentos HVAC', '', { titulo: true });
-  linha('Versão do modelo', `v${VERSAO_PLANILHA} · gerada em ${new Date().toLocaleDateString('pt-BR')}`);
-  if (obra) linha('Obra', [obra.codigo, obra.projectName, obra.clientName].filter(Boolean).join(' · '));
-  r++;
-  linha('Como preencher', '', { negrito: true });
-  [
-    '1. Cada aba é um tipo de equipamento. Preencha uma linha por equipamento (uma TAG por linha), a partir da linha 3.',
-    '2. Colunas com * e cabeçalho laranja são obrigatórias. Sem elas a linha não é importada.',
-    '3. Passe o mouse sobre o cabeçalho para ver o comentário “Por que importa?” de cada campo.',
-    '4. Campos com lista suspensa só aceitam os valores da lista. Números: use apenas o número, sem unidade (a unidade está no cabeçalho). Vírgula ou ponto decimal são aceitos.',
-    '5. Não renomeie as abas, não apague a linha 2 (oculta) e não altere a ordem das colunas: o app usa isso para ler a planilha.',
-    '6. Abas sem nenhuma linha preenchida são ignoradas. Pode apagar as abas que não usar.',
-    '7. No app, abra a obra e use “Importar planilha”. O app mostra uma prévia com os erros por linha antes de gravar. Se a TAG já existir na obra, o equipamento é atualizado.',
-    '8. Tudo que é importado entra como “Em conferência”. A aprovação continua sendo feita no app, com o registro de quem aprovou e quando.'
-  ].forEach((t) => linha('', t));
-  r++;
-  linha('Abas desta planilha', '', { negrito: true });
-  FAMILIAS.forEach((f) => {
-    const ts = tipos.filter((t) => t.familia === f.id);
-    if (ts.length) linha(f.nome, ts.map(nomeAba).join('  |  '));
-  });
+  montarInstrucoes(wb, tipos, obra);
 
   // ---------- Listas (oculta) ----------
   const listas = wb.addWorksheet(ABA_LISTAS, { state: 'veryHidden' });
-  const refsListas = new Map(); // chave -> referência
+  const refsListas = new Map();
   let colLista = 1;
   const refLista = (campo) => {
     const ops = opcoesDoCampo(campo).map((o) => o.rotulo);
@@ -112,21 +157,60 @@ export function montarPlanilhaPadrao(ExcelJS, { tipos = TIPOS, obra = null, equi
   // ---------- Uma aba por tipo ----------
   for (const tipo of tipos) {
     const nome = nomeAba(tipo);
+    const [forte, clara, clara2] = CORES_FAMILIA[tipo.familia] || CORES_FAMILIA.controle;
     mapa.getRow(linhaMapa++).values = [nome, tipo.id, VERSAO_PLANILHA];
-    const ws = wb.addWorksheet(nome, { views: [{ state: 'frozen', xSplit: 1, ySplit: LINHA_ROTULOS }] });
+    const ws = wb.addWorksheet(nome, { properties: { tabColor: { argb: forte } }, views: [{ showGridLines: false, zoomScale: 90 }] });
+    const nCol = tipo.campos.length;
+    ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: Math.ceil(nCol / 14), fitToHeight: 0 };
 
-    const grupos = [];
+    // Linha 1: título
+    ws.mergeCells(LINHA_TITULO, 1, LINHA_TITULO, nCol);
+    const tit = ws.getCell(LINHA_TITULO, 1);
+    tit.value = `${tipo.prefixo}  ·  ${tipo.nome.toUpperCase()}${obra?.projectName ? `   —   ${obra.projectName}` : ''}`;
+    tit.font = { bold: true, size: 15, color: { argb: 'FFFFFFFF' } };
+    tit.fill = solido(forte);
+    tit.alignment = { vertical: 'middle', indent: 1 };
+    ws.getRow(LINHA_TITULO).height = 32;
+
+    // Linha 2: ajuda
+    ws.mergeCells(LINHA_AJUDA, 1, LINHA_AJUDA, nCol);
+    const aj = ws.getCell(LINHA_AJUDA, 1);
+    aj.value = 'Uma linha por equipamento.  Laranja = obrigatório.  Passe o mouse no cabeçalho para ver “Por que importa?”.  Números sem unidade.';
+    aj.font = { italic: true, size: 10, color: { argb: 'FF334155' } };
+    aj.fill = solido('FFF1F5F9');
+    aj.alignment = { vertical: 'middle', indent: 1 };
+    ws.getRow(LINHA_AJUDA).height = 20;
+
+    // Linha 3: grupos (faixas mescladas)
+    let ini = 1;
+    let corAlt = 0;
+    for (let col = 1; col <= nCol; col++) {
+      const g = tipo.campos[col - 1].grupo;
+      const prox = tipo.campos[col]?.grupo;
+      if (prox !== g) {
+        if (col > ini) ws.mergeCells(LINHA_GRUPOS, ini, LINHA_GRUPOS, col);
+        const c = ws.getCell(LINHA_GRUPOS, ini);
+        c.value = (g || '').toUpperCase();
+        c.font = { bold: true, size: 10, color: { argb: forte } };
+        c.fill = solido(corAlt % 2 ? clara2 : clara);
+        c.alignment = { horizontal: 'center', vertical: 'middle' };
+        c.border = BORDAS;
+        ini = col + 1;
+        corAlt++;
+      }
+    }
+    ws.getRow(LINHA_GRUPOS).height = 22;
+
+    // Linha 4: rótulos  |  Linha 5 (oculta): ids
     tipo.campos.forEach((c, i) => {
       const col = i + 1;
-      if (!grupos.includes(c.grupo)) grupos.push(c.grupo);
-      const corGrupo = COR_GRUPO[grupos.indexOf(c.grupo) % 2];
       const cab = ws.getCell(LINHA_ROTULOS, col);
       cab.value = rotuloColuna(c);
       cab.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
-      cab.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: c.obrigatorio ? COR_OBRIGATORIO : COR_CABECALHO } };
+      cab.fill = solido(c.obrigatorio ? COR_OBRIGATORIO : COR_ESCURA);
       cab.alignment = { wrapText: true, vertical: 'middle', horizontal: 'center' };
-      cab.border = { right: { style: 'thin', color: { argb: 'FF94A3B8' } } };
-      const nota = [`Grupo: ${c.grupo || '-'}`];
+      cab.border = { top: BORDA, bottom: BORDA, left: { style: 'thin', color: { argb: 'FF475569' } }, right: { style: 'thin', color: { argb: 'FF475569' } } };
+      const nota = [`${c.rotulo}${c.obrigatorio ? ' (obrigatório)' : ''}`];
       if (c.porQue) nota.push(`Por que importa: ${c.porQue}`);
       if (c.tipo === 'lista') nota.push('Escolha um valor da lista.');
       if (c.tipo === 'simnao') nota.push('Responda Sim ou Não.');
@@ -134,13 +218,19 @@ export function montarPlanilhaPadrao(ExcelJS, { tipos = TIPOS, obra = null, equi
       cab.note = nota.join('\n\n');
 
       ws.getCell(LINHA_CHAVES, col).value = c.id;
-      ws.getColumn(col).width = Math.min(Math.max(rotuloColuna(c).length * 0.9, c.largo ? 40 : 14), 40);
+      ws.getColumn(col).width = Math.min(Math.max(rotuloColuna(c).length * 0.75, c.largo ? 42 : 13), 34);
+
+      // linhas de dados zebradas, com borda
+      for (let lr = PRIMEIRA_LINHA_DADOS; lr < PRIMEIRA_LINHA_DADOS + LINHAS_FORMATADAS; lr++) {
+        const cel = ws.getCell(lr, col);
+        cel.border = BORDAS;
+        if ((lr - PRIMEIRA_LINHA_DADOS) % 2) cel.fill = solido(COR_LINHA_PAR);
+        if (c.tipo === 'numero') cel.alignment = { horizontal: 'right' };
+        else if (c.tipo !== 'texto') cel.alignment = { horizontal: 'center' };
+        if (c.id === 'tag') cel.font = { bold: true };
+      }
 
       const intervalo = `${letraColuna(col)}${PRIMEIRA_LINHA_DADOS}:${letraColuna(col)}${ULTIMA_LINHA_VALIDACAO}`;
-      // fundo leve por grupo para facilitar a leitura
-      for (let lr = PRIMEIRA_LINHA_DADOS; lr <= PRIMEIRA_LINHA_DADOS + 30; lr++) {
-        ws.getCell(lr, col).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: corGrupo } };
-      }
       if (c.tipo === 'lista') {
         ws.dataValidations.add(intervalo, {
           type: 'list', allowBlank: true, formulae: [refLista(c)],
@@ -158,12 +248,11 @@ export function montarPlanilhaPadrao(ExcelJS, { tipos = TIPOS, obra = null, equi
         });
       }
     });
-    ws.getRow(LINHA_ROTULOS).height = 48;
+    ws.getRow(LINHA_ROTULOS).height = 46;
     ws.getRow(LINHA_CHAVES).hidden = true;
 
     // Equipamentos já cadastrados (opcional)
-    const doTipo = equipamentos.filter((e) => e.typeId === tipo.id);
-    doTipo.forEach((eq, i) => {
+    equipamentos.filter((e) => e.typeId === tipo.id).forEach((eq, i) => {
       tipo.campos.forEach((c, ci) => {
         const v = valorParaCelula(c, eq[c.id]);
         if (v !== null) ws.getCell(PRIMEIRA_LINHA_DADOS + i, ci + 1).value = v;
@@ -175,10 +264,10 @@ export function montarPlanilhaPadrao(ExcelJS, { tipos = TIPOS, obra = null, equi
 }
 
 // Navegador: gera e baixa o arquivo
-export async function baixarPlanilhaPadrao({ obra = null, equipamentos = [] } = {}) {
+export async function baixarPlanilhaPadrao({ obra = null, tipos = TIPOS, equipamentos = [] } = {}) {
   const mod = await import('exceljs');
   const ExcelJS = mod.default || mod;
-  const wb = montarPlanilhaPadrao(ExcelJS, { obra, equipamentos });
+  const wb = montarPlanilhaPadrao(ExcelJS, { obra, tipos, equipamentos });
   const buf = await wb.xlsx.writeBuffer();
   const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const url = URL.createObjectURL(blob);
