@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Building2, Plus, MapPin, Trash2, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Building2, Plus, MapPin, Trash2, Loader2, CheckCircle2, AlertTriangle, PauseCircle, Clock } from 'lucide-react';
+import { situacaoPrazo } from '../domain/fluxo/etapas';
 import SeletorPerfil from '../components/SeletorPerfil';
 import ObraFormModal from '../components/ObraFormModal';
 import { usePerfil } from '../perfis/PerfilContext';
@@ -19,6 +20,7 @@ export default function ObrasPage() {
       return {
         ...o,
         total: eqs.length,
+        situacao: situacaoPrazo(o),
         aprovados: eqs.filter((e) => e.status === 'approved').length
       };
     }));
@@ -73,6 +75,18 @@ export default function ObrasPage() {
             <p className="text-xs text-slate-500 mt-1">Crie a primeira obra para começar a seleção de equipamentos.</p>
           </div>
         ) : (
+          <>
+          {(() => {
+            const atrasadas = obras.filter((o) => o.situacao.atrasada).length;
+            const paradas = obras.filter((o) => o.situacao.parada).length;
+            if (!atrasadas && !paradas) return null;
+            return (
+              <div className="mb-4 bg-white border border-rose-200 rounded-2xl px-4 py-3 text-xs font-semibold flex flex-wrap gap-4">
+                {atrasadas > 0 && <span className="text-rose-700 flex items-center gap-1"><AlertTriangle className="w-4 h-4" /> {atrasadas} obra(s) com etapa atrasada</span>}
+                {paradas > 0 && <span className="text-amber-800 flex items-center gap-1"><PauseCircle className="w-4 h-4" /> {paradas} obra(s) parada(s) há 5 dias ou mais</span>}
+              </div>
+            );
+          })()}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {obras.map((o) => (
               <div key={o.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-all flex flex-col">
@@ -84,6 +98,16 @@ export default function ObrasPage() {
                       <p className="text-xs text-slate-500">{o.clientName}</p>
                     </div>
                     <span className="font-mono text-xs font-bold text-slate-500">{o.revision}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                    <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${o.situacao.etapa.id === 'comprada' ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'}`}>
+                      {o.situacao.etapa.nome}
+                    </span>
+                    {o.situacao.etapa.id !== 'comprada' && (
+                      <span className="text-[11px] text-slate-500 flex items-center gap-1"><Clock className="w-3 h-3" /> {o.situacao.diasNaEtapa}{o.situacao.prazo ? `/${o.situacao.prazo}` : ''} dias</span>
+                    )}
+                    {o.situacao.atrasada && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">Atrasada</span>}
+                    {o.situacao.parada && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Parada há {o.situacao.diasSemMovimento} dias</span>}
                   </div>
                   <div className="text-xs text-slate-500 flex items-center gap-1 mt-3">
                     <MapPin className="w-3.5 h-3.5" /> {[o.location, o.uf].filter(Boolean).join(' / ') || 'Local não informado'}
@@ -105,6 +129,7 @@ export default function ObrasPage() {
               </div>
             ))}
           </div>
+          </>
         )}
       </main>
 

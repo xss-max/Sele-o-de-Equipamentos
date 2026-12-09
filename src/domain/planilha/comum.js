@@ -40,3 +40,21 @@ export const normalizar = (s) =>
     .replace(/[̀-ͯ]/g, '')
     .trim()
     .toLowerCase();
+
+// Bloco "Dados do levantamento" na aba Instruções (lido na importação)
+export const CAMPOS_CABECALHO = [
+  { id: 'revisao', rotulo: 'Revisão do levantamento' },
+  { id: 'data', rotulo: 'Data da revisão' },
+  { id: 'projetista', rotulo: 'Projetista responsável' },
+  { id: 'descricao', rotulo: 'O que mudou nesta revisão' }
+];
+
+// "R01" -> 1 ; "Rev 2" -> 2 ; "" -> null
+export function numeroRevisao(rev) {
+  const m = String(rev ?? '').match(/(\d+)/);
+  return m ? Number(m[1]) : null;
+}
+
+export function formatarRevisao(n) {
+  return `R${String(n).padStart(2, '0')}`;
+}

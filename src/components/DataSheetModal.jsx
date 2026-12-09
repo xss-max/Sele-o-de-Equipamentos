@@ -265,12 +265,12 @@ export default function DataSheetModal({
               <span className="text-slate-600">{project.engineerName || 'Engenharia Climapress'}</span>
             </div>
             <div className="border-t border-slate-400 pt-2">
-              <span className="font-bold text-slate-900 block">Conferência Técnica</span>
-              <span className="text-slate-600">Coordenação de Projetos</span>
+              <span className="font-bold text-slate-900 block">Conferido por</span>
+              <span className="text-slate-600">{equipment.conferido ? `${equipment.conferido.por} · ${new Date(equipment.conferido.em).toLocaleString('pt-BR')}` : 'Pendente'}</span>
             </div>
             <div className="border-t border-slate-400 pt-2">
-              <span className="font-bold text-slate-900 block">Departamento de Compras</span>
-              <span className="text-slate-600">Aprovado para Cotação</span>
+              <span className="font-bold text-slate-900 block">Aprovado para compras por</span>
+              <span className="text-slate-600">{equipment.aprovado ? `${equipment.aprovado.por} · ${new Date(equipment.aprovado.em).toLocaleString('pt-BR')}` : equipment.status === 'approved' ? 'Aprovado (sem registro)' : 'Pendente'}</span>
             </div>
           </div>
 

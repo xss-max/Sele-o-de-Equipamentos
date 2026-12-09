@@ -19,7 +19,7 @@ export default function ChecklistDrawer({
 
   const lista = equipments.map((eq) => ({ equipment: eq, av: avaliar(eq, obra) }));
   const totalPendentes = lista.reduce((acc, i) => acc + i.av.pendentes.length, 0);
-  const liberaveis = lista.filter((i) => i.av.podeAprovar && i.equipment.status !== 'approved').length;
+  const liberaveis = lista.filter((i) => i.av.podeAprovar && i.equipment.status !== 'approved' && i.equipment.conferido && i.equipment.conferido.por !== usuario?.nome).length;
   const podeJustificar = podeEditar || podeAprovar;
 
   return (
@@ -57,7 +57,7 @@ export default function ChecklistDrawer({
               title="Aprova para compras somente os itens sem pendências"
               className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1 disabled:opacity-40"
             >
-              <Check className="w-3.5 h-3.5 stroke-[3]" /> Aprovar itens sem pendências ({liberaveis})
+              <Check className="w-3.5 h-3.5 stroke-[3]" /> Aprovar conferidos sem pendências ({liberaveis})
             </button>
           )}
         </div>

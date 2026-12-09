@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { X, Save } from 'lucide-react';
+import { PAPEIS } from '../domain/fluxo/email';
+import { ETAPAS } from '../domain/fluxo/etapas';
 
 const VAZIA = {
   codigo: '',
@@ -95,6 +97,33 @@ export default function ObraFormModal({ aberto, onFechar, onSalvar, obraInicial 
             <Campo rotulo="Observações gerais">
               <textarea rows={3} className={estiloInput} value={dados.notes} onChange={set('notes')} />
             </Campo>
+          </div>
+          <div className="sm:col-span-2 pt-2 border-t border-slate-200">
+            <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">Equipe da obra (e-mails do fluxo)</h3>
+            <p className="text-[11px] text-slate-500">Separe vários e-mails com ponto e vírgula. A cada mudança de etapa o app prepara um e-mail para quem é responsável.</p>
+          </div>
+          {PAPEIS.map((p) => (
+            <Campo key={p.id} rotulo={p.rotulo}>
+              <input className={estiloInput} value={dados[p.id] || ''} onChange={set(p.id)} placeholder="nome@climapress.com.br" />
+            </Campo>
+          ))}
+          <div className="sm:col-span-2 pt-2 border-t border-slate-200">
+            <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">Prazos por etapa (dias)</h3>
+            <p className="text-[11px] text-slate-500">Em branco = prazo padrão. Passou do prazo, a obra aparece como atrasada.</p>
+          </div>
+          <div className="sm:col-span-2 grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {ETAPAS.filter((e) => e.prazoPadrao).map((e) => (
+              <Campo key={e.id} rotulo={e.nome}>
+                <input
+                  type="number"
+                  min="1"
+                  className={estiloInput}
+                  value={dados.prazos?.[e.id] ?? ''}
+                  placeholder={String(e.prazoPadrao)}
+                  onChange={(ev) => setDados({ ...dados, prazos: { ...(dados.prazos || {}), [e.id]: ev.target.value === '' ? '' : Number(ev.target.value) } })}
+                />
+              </Campo>
+            ))}
           </div>
           {erro && <p className="sm:col-span-2 text-sm font-bold text-rose-600">{erro}</p>}
         </div>

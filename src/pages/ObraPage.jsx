@@ -12,6 +12,12 @@ import GenericEquipmentModal from '../components/GenericEquipmentModal';
 import TipoPickerModal from '../components/TipoPickerModal';
 import ImportarPlanilhaModal from '../components/ImportarPlanilhaModal';
 import ExportarPlanilhaModal from '../components/ExportarPlanilhaModal';
+import EtapasObra from '../components/EtapasObra';
+import EmailModal from '../components/EmailModal';
+import RevisoesModal from '../components/RevisoesModal';
+import { verificarAvanco, avancarEtapa, etapaPorId } from '../domain/fluxo/etapas';
+import { situacaoItem, aplicarEdicao, marcarConferido, desmarcarConferido, marcarAprovado, desmarcarAprovado } from '../domain/fluxo/aprovacao';
+import { emailMudancaEtapa, emailCobranca, emailRevisao } from '../domain/fluxo/email';
 import { TIPOS, FAMILIAS, tipoPorId } from '../domain/tipos/registro';
 import { baixarPlanilhaPadrao } from '../domain/planilha/modelo';
 
@@ -21,7 +27,8 @@ import {
   salvarObra,
   salvarEquipamento,
   salvarEquipamentosEmLote,
-  removerEquipamento
+  removerEquipamento,
+  registrarEvento
 } from '../dados/repositorio';
 import { usePerfil } from '../perfis/PerfilContext';
 import { Search, Wind, ArrowLeft, Loader2, Settings2, Upload } from 'lucide-react';
@@ -67,6 +74,11 @@ export default function ObraPage() {
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [tipoNovo, setTipoNovo] = useState(null);
   const [isExportPlanilhaOpen, setIsExportPlanilhaOpen] = useState(false);
+  const [selecionados, setSelecionados] = useState(new Set());
+  const [emailAtual, setEmailAtual] = useState(null);
+  const [revisoesAberto, setRevisoesAberto] = useState(false);
+  const linkApp = typeof window !== 'undefined' ? window.location.href : '';
+  const podeConferir = pode('conferirEquipamento');
 
   // Abre o formulário certo para o tipo (ventilação usa o formulário detalhado antigo)
   const abrirNovo = () => {
@@ -98,14 +110,40 @@ export default function ObraPage() {
     }
   };
 
-  const handleImportarPlanilha = async (lista) => {
+  const handleImportarPlanilha = async (lista, info) => {
     try {
       await salvarEquipamentosEmLote(obraId, lista, usuario, 'importou planilha padrão:');
+      const { cabecalho = {}, prep, arquivo, revisao } = info || {};
+      if (!prep) return;
+      const porId = new Map(equipments.map((e) => [e.id, e]));
+      const registro = {
+        rev: cabecalho.revisao || project.revision || 'R00',
+        em: new Date().toISOString(),
+        por: usuario.nome,
+        arquivo: arquivo || '',
+        projetista: cabecalho.projetista || '',
+        descricao: cabecalho.descricao || '',
+        novos: prep.novos.map((e) => e.tag),
+        alterados: prep.atualizados.map((e) => ({ tag: porId.get(e.id)?.tag || e.tag, mudancas: prep.mudancas[e.id] || [] })),
+        ausentes: prep.ausentes.map((e) => e.tag)
+      };
+      clearTimeout(timerRef.current);
+      const obraNova = {
+        ...project,
+        revision: revisao?.situacao === 'nova' ? cabecalho.revisao : project.revision,
+        revisoes: [...(project.revisoes || []), registro]
+      };
+      const salva = await salvarObra(obraNova, usuario);
+      setProjectLocal(salva);
+      if (registro.alterados.length || registro.novos.length) {
+        setEmailAtual({ titulo: `Avisar a equipe: revisão ${registro.rev}`, email: emailRevisao({ obra: salva, revisao: registro, link: linkApp }) });
+      }
     } catch (err) {
       avisarErro(err);
       throw err;
     }
   };
+
 
   // Filtros e Pesquisa
   const [searchTerm, setSearchTerm] = useState('');
@@ -118,22 +156,21 @@ export default function ObraPage() {
   // Ações de CRUD (gravam pela camada de dados)
   const handleCreateOrUpdate = async (formData) => {
     if (!podeEditar) return;
-    const dados = { ...formData };
-    if (dados.status === 'approved' && editingEquipment?.status !== 'approved') {
-      if (!podeAprovar) {
-        dados.status = 'pending_review';
-      } else {
-        const av = avaliar(dados, project);
-        if (!av.podeAprovar) {
-          alert(`Não é possível aprovar: ${av.pendentes.length} pendência(s) sem justificativa.\n\n` +
-            av.pendentes.map((p) => `• ${p.titulo}: ${p.mensagem}`).join('\n') +
-            '\n\nO item foi salvo como "Em Conferência". Resolva ou justifique as pendências na Conferência.');
-          dados.status = 'pending_review';
-        }
+    const antes = editingEquipment ? equipments.find((e) => e.id === editingEquipment.id) || editingEquipment : null;
+    let dados = aplicarEdicao(antes, { ...formData });
+    const querAprovar = dados.status === 'approved' && antes?.status !== 'approved';
+    if (querAprovar) {
+      const r = podeAprovar ? marcarAprovado({ ...dados, conferido: dados.conferido || null }, usuario, project) : { ok: false, motivo: 'Somente o perfil Aprovador pode aprovar.' };
+      if (r.ok) dados = r.eq;
+      else {
+        alert(`Não foi possível aprovar: ${r.motivo}\n\nO item foi salvo como "Em conferência".`);
+        dados = { ...dados, status: 'pending_review', aprovado: null };
       }
+    } else if (dados.status !== 'approved') {
+      dados = { ...dados, aprovado: null };
     }
     try {
-      await salvarEquipamento(obraId, editingEquipment ? { ...dados, id: editingEquipment.id } : dados, usuario);
+      await salvarEquipamento(obraId, antes ? { ...dados, id: antes.id } : dados, usuario);
       setIsModalOpen(false);
       setEditingEquipment(null);
     } catch (err) {
@@ -141,10 +178,67 @@ export default function ObraPage() {
     }
   };
 
+  // Ticagens Conferido / Aprovado
+  const aplicarMarcacao = async (lista, fn, acao) => {
+    const ok = [];
+    const falhas = [];
+    for (const eq of lista) {
+      const r = fn(eq);
+      if (r.ok) ok.push(r.eq);
+      else falhas.push(`• ${eq.tag}: ${r.motivo.split('\n')[0]}`);
+    }
+    if (ok.length === 1 && lista.length === 1) await salvarEquipamento(obraId, ok[0], usuario).catch(avisarErro);
+    else if (ok.length) await salvarEquipamentosEmLote(obraId, ok, usuario, acao).catch(avisarErro);
+    if (falhas.length) alert(`${falhas.length} item(ns) não foram marcados:\n\n${falhas.slice(0, 20).join('\n')}`);
+    return ok.length;
+  };
+
+  const handleConferir = (eq, marcar) => {
+    if (!podeConferir) return;
+    return aplicarMarcacao([eq], (e) => (marcar ? marcarConferido(e, usuario) : desmarcarConferido(e)), marcar ? 'conferiu' : 'desmarcou conferido de');
+  };
+
+  const handleAprovar = (eq, marcar) => {
+    if (!podeAprovar) return;
+    return aplicarMarcacao([eq], (e) => (marcar ? marcarAprovado(e, usuario, project) : desmarcarAprovado(e)), marcar ? 'aprovou' : 'desaprovou');
+  };
+
+  const selecionadosLista = () => equipments.filter((e) => selecionados.has(e.id));
+
+  const conferirSelecionados = async () => {
+    await aplicarMarcacao(selecionadosLista().filter((e) => !e.conferido && e.status !== 'approved'), (e) => marcarConferido(e, usuario), 'conferiu em lote');
+    setSelecionados(new Set());
+  };
+
+  const aprovarSelecionados = async () => {
+    await aplicarMarcacao(selecionadosLista().filter((e) => e.status !== 'approved'), (e) => marcarAprovado(e, usuario, project), 'aprovou em lote');
+    setSelecionados(new Set());
+  };
+
+  // Etapas da obra
+  const handleAvancarEtapa = async () => {
+    const av = verificarAvanco(project, equipments);
+    if (!av.ok) return alert(av.motivo);
+    if (!confirm(`Avançar a obra para a etapa "${av.proxima.nome}"?`)) return;
+    clearTimeout(timerRef.current);
+    try {
+      const nova = await salvarObra(avancarEtapa(project, usuario), usuario);
+      await registrarEvento({ obraId, objeto: 'obra', objetoId: obraId, acao: `avançou para a etapa ${av.proxima.nome}` }, usuario);
+      setProjectLocal(nova);
+      setEmailAtual({ titulo: `Avisar a equipe: etapa ${etapaPorId(nova.etapa).nome}`, email: emailMudancaEtapa({ obra: nova, equipamentos: equipments, usuario, link: linkApp }) });
+    } catch (err) {
+      avisarErro(err);
+    }
+  };
+
+  const handleCobrar = () => {
+    setEmailAtual({ titulo: 'Cobrança da etapa', email: emailCobranca({ obra: project, equipamentos: equipments, link: linkApp }) });
+  };
+
   const handleDuplicate = async (equipment) => {
     if (!podeEditar) return;
     const { id, criadoEm, ...resto } = equipment;
-    await salvarEquipamento(obraId, { ...resto, tag: `${equipment.tag}-COPIA`, status: 'pending_review' }, usuario).catch(avisarErro);
+    await salvarEquipamento(obraId, { ...resto, tag: `${equipment.tag}-COPIA`, status: 'pending_review', conferido: null, aprovado: null }, usuario).catch(avisarErro);
   };
 
   const handleDelete = async (id) => {
@@ -156,11 +250,12 @@ export default function ObraPage() {
 
   const handleApproveAll = async () => {
     if (!podeAprovar) return;
-    const lista = equipments
-      .filter((e) => e.status !== 'approved' && avaliar(e, project).podeAprovar)
-      .map((e) => ({ ...e, status: 'approved' }));
-    if (lista.length === 0) return;
-    await salvarEquipamentosEmLote(obraId, lista, usuario, 'aprovou em lote (sem pendências)').catch(avisarErro);
+    const lista = equipments.filter((e) => e.status !== 'approved' && e.conferido && e.conferido.por !== usuario.nome && avaliar(e, project).podeAprovar);
+    if (lista.length === 0) {
+      alert('Nenhum item pronto: para aprovar, o item precisa estar Conferido por outra pessoa e sem pendências.');
+      return;
+    }
+    await aplicarMarcacao(lista, (e) => marcarAprovado(e, usuario, project), 'aprovou em lote (sem pendências)');
   };
 
   const handleJustificar = async (equipment, regraId, texto) => {
@@ -248,7 +343,7 @@ export default function ObraPage() {
       (eq.model && eq.model.toLowerCase().includes(term));
 
     const matchesType = filterType === 'all' || eq.typeId === filterType;
-    const matchesStatus = filterStatus === 'all' || eq.status === filterStatus;
+    const matchesStatus = filterStatus === 'all' || situacaoItem(eq) === filterStatus;
     const matchesMfg = filterManufacturer === 'all' || eq.manufacturer === filterManufacturer;
 
     return matchesSearch && matchesType && matchesStatus && matchesMfg;
@@ -325,6 +420,15 @@ export default function ObraPage() {
           </div>
         </div>
 
+        <EtapasObra
+          obra={project}
+          equipamentos={equipments}
+          pode={pode}
+          onAvancar={handleAvancarEtapa}
+          onCobrar={handleCobrar}
+          onRevisoes={() => setRevisoesAberto(true)}
+        />
+
         {/* Filter & Search Bar */}
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -381,9 +485,10 @@ export default function ObraPage() {
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
               >
                 <option value="all">Todos os Status</option>
-                <option value="approved">Aprovados para Compras</option>
-                <option value="pending_review">Em Conferência</option>
-                <option value="draft">Rascunhos</option>
+                <option value="aprovado">Aprovados para compras</option>
+                <option value="conferido">Conferidos (aguardando aprovação)</option>
+                <option value="em_conferencia">Em conferência</option>
+                <option value="rascunho">Rascunhos</option>
               </select>
             </div>
 
@@ -392,15 +497,31 @@ export default function ObraPage() {
 
         {/* Lista de equipamentos em tabela */}
         {filteredEquipments.length > 0 ? (
+          <>
+          {selecionados.size > 0 && (
+            <div className="bg-sky-900 text-white rounded-2xl px-4 py-2.5 flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold mr-2">{selecionados.size} selecionado(s)</span>
+              {podeConferir && <button onClick={conferirSelecionados} className="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 rounded-lg font-bold">Marcar como conferidos</button>}
+              {podeAprovar && <button onClick={aprovarSelecionados} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 rounded-lg font-bold">Aprovar selecionados</button>}
+              <button onClick={() => setSelecionados(new Set())} className="px-3 py-1.5 hover:bg-sky-800 rounded-lg font-bold ml-auto">Limpar seleção</button>
+            </div>
+          )}
           <EquipmentTable
             equipments={filteredEquipments}
             obra={project}
             podeEditar={podeEditar}
+            podeConferir={podeConferir}
+            podeAprovar={podeAprovar}
+            onConferir={handleConferir}
+            onAprovar={handleAprovar}
+            selecionados={selecionados}
+            onSelecionar={podeConferir || podeAprovar ? (ids) => setSelecionados(new Set(ids)) : undefined}
             onEdit={abrirEdicao}
             onDuplicate={handleDuplicate}
             onDelete={handleDelete}
             onViewDataSheet={(eq) => setSelectedForDataSheet(eq)}
           />
+          </>
         ) : (
           <div className="bg-white rounded-3xl p-12 text-center border-2 border-dashed border-slate-300">
             <div className="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto text-slate-400 mb-3">
@@ -444,11 +565,19 @@ export default function ObraPage() {
         podeAprovar={podeAprovar}
         obra={project}
       />
+      <EmailModal
+        email={emailAtual?.email}
+        titulo={emailAtual?.titulo}
+        onFechar={() => setEmailAtual(null)}
+        onEditarEquipe={podeEditarObra ? () => { setEmailAtual(null); setIsObraFormOpen(true); } : undefined}
+      />
+      <RevisoesModal aberto={revisoesAberto} obra={project} onFechar={() => setRevisoesAberto(false)} />
       <TipoPickerModal aberto={isPickerOpen} onFechar={() => setIsPickerOpen(false)} onEscolher={escolherTipo} />
       <ImportarPlanilhaModal
         aberto={isImportOpen}
         onFechar={() => setIsImportOpen(false)}
         equipamentos={equipments}
+        obra={project}
         onImportar={handleImportarPlanilha}
         onBaixarModelo={() => {
           setIsImportOpen(false);

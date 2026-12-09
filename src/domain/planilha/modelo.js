@@ -6,7 +6,7 @@ import { TIPOS, FAMILIAS, opcoesDoCampo } from '../tipos/registro';
 import {
   VERSAO_PLANILHA, ABA_MAPA, ABA_LISTAS, ABA_INSTRUCOES,
   LINHA_TITULO, LINHA_AJUDA, LINHA_GRUPOS, LINHA_ROTULOS, LINHA_CHAVES, PRIMEIRA_LINHA_DADOS, ULTIMA_LINHA_VALIDACAO,
-  nomeAba, rotuloColuna
+  nomeAba, rotuloColuna, CAMPOS_CABECALHO
 } from './comum';
 
 // Cores por família: [forte, clara, clara alternativa]
@@ -94,6 +94,34 @@ function montarInstrucoes(wb, tipos, obra) {
   faixa('CLIMAPRESS · Planilha Padrão de Levantamento de Equipamentos HVAC', { tamanho: 16, altura: 34 });
   faixa(`Modelo v${VERSAO_PLANILHA} · gerada em ${new Date().toLocaleDateString('pt-BR')}${obra ? ` · Obra: ${[obra.codigo, obra.projectName, obra.clientName].filter(Boolean).join(' · ')}` : ''}`,
     { cor: 'FFE2E8F0', corTexto: 'FF334155', tamanho: 10, altura: 20 });
+  r++;
+
+  faixa('DADOS DO LEVANTAMENTO  (preencha os campos amarelos)', { cor: 'FFCA8A04' });
+  const valoresCab = {
+    revisao: obra?.revision || 'R00',
+    data: new Date().toLocaleDateString('pt-BR'),
+    projetista: '',
+    descricao: ''
+  };
+  CAMPOS_CABECALHO.forEach((c) => {
+    const ca = ins.getCell(r, 2);
+    const cb = ins.getCell(r, 3);
+    ca.value = c.rotulo;
+    ca.font = { bold: true };
+    ca.alignment = { vertical: 'middle', indent: 1 };
+    ca.border = BORDAS;
+    cb.value = valoresCab[c.id] || null;
+    cb.fill = solido('FFFEF9C3');
+    cb.border = BORDAS;
+    cb.font = { bold: c.id === 'revisao', size: c.id === 'revisao' ? 12 : 11 };
+    cb.alignment = { vertical: 'middle', wrapText: true };
+    if (c.id === 'revisao') {
+      cb.note = 'Ao enviar uma nova versão do levantamento, aumente a revisão (R00 -> R01 -> R02). O app compara com a revisão atual da obra e mostra o que mudou.';
+    }
+    ins.getRow(r).height = c.id === 'descricao' ? 40 : 22;
+    r++;
+  });
+  texto('Ao mandar uma nova versão desta planilha, aumente a revisão (R00 → R01 → R02...) e descreva o que mudou. O app compara item a item e mostra as diferenças antes de gravar.');
   r++;
 
   faixa('COMO PREENCHER', { cor: 'FF0284C7' });

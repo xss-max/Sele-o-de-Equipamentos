@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { X, Upload, FileSpreadsheet, CheckCircle2, AlertCircle, ChevronDown, ChevronRight, Loader2, Download } from 'lucide-react';
-import { lerPlanilhaPadrao, prepararImportacao } from '../domain/planilha/importar';
+import { lerPlanilhaPadrao, prepararImportacao, compararRevisao } from '../domain/planilha/importar';
 
 function Aba({ a }) {
   const [aberta, setAberta] = useState(false);
@@ -39,7 +39,7 @@ function Aba({ a }) {
   );
 }
 
-export default function ImportarPlanilhaModal({ aberto, onFechar, equipamentos, onImportar, onBaixarModelo }) {
+export default function ImportarPlanilhaModal({ aberto, onFechar, equipamentos, obra = {}, onImportar, onBaixarModelo }) {
   const [arquivo, setArquivo] = useState(null);
   const [leitura, setLeitura] = useState(null);
   const [erro, setErro] = useState(null);
@@ -48,6 +48,9 @@ export default function ImportarPlanilhaModal({ aberto, onFechar, equipamentos, 
   const [atualizar, setAtualizar] = useState(true);
 
   const prep = useMemo(() => (leitura ? prepararImportacao(leitura, equipamentos, { atualizarExistentes: atualizar }) : null), [leitura, equipamentos, atualizar]);
+
+  const rev = leitura ? compararRevisao(leitura.cabecalho?.revisao, obra.revision) : null;
+  const porId = useMemo(() => new Map(equipamentos.map((e) => [e.id, e])), [equipamentos]);
 
   if (!aberto) return null;
 
@@ -79,7 +82,7 @@ export default function ImportarPlanilhaModal({ aberto, onFechar, equipamentos, 
   const importar = async () => {
     setGravando(true);
     try {
-      await onImportar([...prep.novos, ...prep.atualizados]);
+      await onImportar([...prep.novos, ...prep.atualizados], { cabecalho: leitura.cabecalho || {}, prep, arquivo, revisao: rev });
       fechar();
     } finally {
       setGravando(false);
@@ -126,6 +129,39 @@ export default function ImportarPlanilhaModal({ aberto, onFechar, equipamentos, 
                 <div className="space-y-2">
                   {leitura.abas.map((a) => <Aba key={a.aba} a={a} />)}
                 </div>
+              )}
+              {rev && (
+                <div className={`text-xs rounded-xl p-3 border ${rev.situacao === 'nova' ? 'bg-sky-50 border-sky-200 text-sky-900' : rev.situacao === 'igual' && prep && prep.atualizados.length ? 'bg-amber-50 border-amber-200 text-amber-900' : rev.situacao === 'anterior' || rev.situacao === 'sem' ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-slate-50 border-slate-200 text-slate-700'}`}>
+                  <p className="font-bold">Revisão: {rev.mensagem}</p>
+                  {rev.situacao === 'igual' && prep && prep.atualizados.length > 0 && (
+                    <p className="mt-1">Atenção: há {prep.atualizados.length} item(ns) com dados diferentes, mas a revisão não mudou. Confira se o projetista esqueceu de aumentar a revisão.</p>
+                  )}
+                  {leitura.cabecalho?.descricao && <p className="mt-1"><b>O que mudou (planilha):</b> {leitura.cabecalho.descricao}</p>}
+                  {leitura.cabecalho?.projetista && <p className="mt-0.5"><b>Projetista:</b> {leitura.cabecalho.projetista}</p>}
+                </div>
+              )}
+              {prep && prep.atualizados.length > 0 && (
+                <details className="text-xs border border-sky-200 rounded-xl">
+                  <summary className="px-3 py-2 font-bold text-sky-800 cursor-pointer">O que muda em {prep.atualizados.length} equipamento(s) existente(s) (eles voltam para conferência)</summary>
+                  <div className="px-3 pb-3 space-y-2 max-h-64 overflow-y-auto">
+                    {prep.atualizados.map((eq) => (
+                      <div key={eq.id}>
+                        <span className="font-mono font-bold">{eq.tag}</span>
+                        {porId.get(eq.id)?.status === 'approved' && <span className="ml-2 text-[10px] font-bold text-rose-700">perde a aprovação</span>}
+                        <ul className="ml-4 list-disc text-[11px] text-slate-700">
+                          {(prep.mudancas[eq.id] || []).map((m) => (
+                            <li key={m.campo}>{m.rotulo}: <span className="line-through text-rose-700">{m.antes}</span> → <span className="text-emerald-700 font-semibold">{m.depois}</span></li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              )}
+              {prep && prep.ausentes.length > 0 && (
+                <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                  <b>Não constam na planilha</b> (dos mesmos tipos): {prep.ausentes.map((e) => e.tag).join(', ')}. O app não exclui nada; verifique se saíram do projeto.
+                </p>
               )}
               <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
                 <input type="checkbox" checked={atualizar} onChange={(e) => setAtualizar(e.target.checked)} className="rounded" />

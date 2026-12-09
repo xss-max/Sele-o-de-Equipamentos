@@ -43,7 +43,11 @@ const PERMISSOES = {
   editarObra: ['admin', 'engenharia', 'aprovador'],
   excluirObra: ['admin'],
   editarEquipamento: ['engenharia', 'aprovador'],
+  conferirEquipamento: ['engenharia', 'aprovador'],
   aprovarEquipamento: ['aprovador'],
+  avancarEtapaEngenharia: ['admin', 'engenharia', 'aprovador'],
+  avancarEtapaAprovador: ['admin', 'aprovador'],
+  avancarEtapaCompras: ['admin', 'compras'],
   exportarCompras: ['admin', 'engenharia', 'aprovador', 'compras'],
   importarExportarJson: ['admin', 'engenharia', 'aprovador']
 };

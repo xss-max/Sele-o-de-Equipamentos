@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import ExcelJS from 'exceljs';
 import { montarPlanilhaPadrao } from './modelo';
-import { lerPlanilhaPadrao, prepararImportacao, lerNumero, converterValor } from './importar';
+import { lerPlanilhaPadrao, prepararImportacao, lerNumero, converterValor, compararRevisao } from './importar';
 import { TIPOS, tipoPorId } from '../tipos/registro';
 import { nomeAba, PRIMEIRA_LINHA_DADOS } from './comum';
 
@@ -110,6 +110,40 @@ describe('planilha padrão', () => {
     expect(ln.erros).toEqual([]);
     const { id, ...esperado } = eq;
     expect(ln.dados).toMatchObject(esperado);
+  });
+
+  it('revisão: lê o cabeçalho, mostra o que mudou e o que sumiu', async () => {
+    const ch = tipoPorId('chiller');
+    const obra = { revision: 'R00' };
+    const existentes = [
+      { id: 'a', typeId: 'chiller', tag: 'CH-01', condensacao: 'Ar', capacidadeTR: 300, status: 'approved', conferido: { por: 'x' }, aprovado: { por: 'y' } },
+      { id: 'b', typeId: 'chiller', tag: 'CH-02', condensacao: 'Ar', capacidadeTR: 200 }
+    ];
+    const dados = await gerar({ obra, tipos: [ch] }, (wb) => {
+      const ins = wb.getWorksheet('Instruções');
+      ins.eachRow((row) => {
+        if (row.getCell(2).value === 'Revisão do levantamento') row.getCell(3).value = 'R01';
+        if (row.getCell(2).value === 'O que mudou nesta revisão') row.getCell(3).value = 'Capacidade do CH-01';
+      });
+      const ws = wb.getWorksheet(nomeAba(ch));
+      ws.getCell(PRIMEIRA_LINHA_DADOS, colunaDe(ch, 'tag')).value = 'CH-01';
+      ws.getCell(PRIMEIRA_LINHA_DADOS, colunaDe(ch, 'condensacao')).value = 'Ar';
+      ws.getCell(PRIMEIRA_LINHA_DADOS, colunaDe(ch, 'capacidadeTR')).value = 350;
+    });
+    const leitura = lerPlanilhaPadrao(dados);
+    expect(leitura.cabecalho).toMatchObject({ revisao: 'R01', descricao: 'Capacidade do CH-01' });
+    expect(compararRevisao(leitura.cabecalho.revisao, obra.revision).situacao).toBe('nova');
+    const prep = prepararImportacao(leitura, existentes);
+    expect(prep.atualizados[0]).toMatchObject({ id: 'a', status: 'pending_review', conferido: null, aprovado: null, capacidadeTR: 350 });
+    expect(prep.mudancas.a).toEqual([{ campo: 'capacidadeTR', rotulo: 'Capacidade', antes: '300 TR', depois: '350 TR' }]);
+    expect(prep.ausentes.map((e) => e.tag)).toEqual(['CH-02']);
+  });
+
+  it('compara revisões', () => {
+    expect(compararRevisao('R01', 'R01').situacao).toBe('igual');
+    expect(compararRevisao('R00', 'R02').situacao).toBe('anterior');
+    expect(compararRevisao('', 'R00').situacao).toBe('sem');
+    expect(compararRevisao('Rev 3', 'R02').situacao).toBe('nova');
   });
 
   it('TAG repetida é erro', async () => {

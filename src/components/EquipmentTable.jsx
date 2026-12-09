@@ -1,13 +1,34 @@
 import React, { useMemo, useState } from 'react';
-import { Copy, Edit2, Trash2, FileText, CheckCircle, Clock, AlertCircle, ShieldAlert, ShieldCheck, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
+import { Copy, Edit2, Trash2, FileText, ShieldAlert, ShieldCheck, ArrowUpDown, ArrowUp, ArrowDown, Check } from 'lucide-react';
 import { avaliar } from '../domain/regras/motor';
 import { resumoEquipamento } from '../domain/tipos/registro';
+import { situacaoItem } from '../domain/fluxo/aprovacao';
 
-const STATUS = {
-  approved: { rotulo: 'Aprovado', classe: 'bg-emerald-100 text-emerald-800 border-emerald-300', Icone: CheckCircle, ordem: 2 },
-  pending_review: { rotulo: 'Em conferência', classe: 'bg-amber-100 text-amber-800 border-amber-300', Icone: Clock, ordem: 1 },
-  draft: { rotulo: 'Rascunho', classe: 'bg-slate-100 text-slate-700 border-slate-300', Icone: AlertCircle, ordem: 0 }
-};
+const ORDEM_SITUACAO = { rascunho: 0, em_conferencia: 1, conferido: 2, aprovado: 3 };
+const quando = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+
+function Ticagem({ marcado, registro, habilitado, titulo, cor, onClick, legado }) {
+  return (
+    <div className="flex flex-col items-center gap-0.5 min-w-[84px]">
+      <button
+        type="button"
+        disabled={!habilitado}
+        onClick={onClick}
+        title={titulo}
+        className={`w-6 h-6 rounded-md border-2 flex items-center justify-center transition-all ${marcado ? `${cor} text-white` : 'bg-white border-slate-300 hover:border-slate-500'} disabled:cursor-not-allowed ${!habilitado && !marcado ? 'opacity-40' : ''}`}
+      >
+        {marcado && <Check className="w-4 h-4 stroke-[3]" />}
+      </button>
+      {registro ? (
+        <span className="text-[10px] leading-tight text-slate-500 text-center" title={`${registro.por} em ${new Date(registro.em).toLocaleString('pt-BR')}`}>
+          {registro.por.replace(' (teste)', '')}<br />{quando(registro.em)}
+        </span>
+      ) : legado ? (
+        <span className="text-[10px] text-slate-400">sem registro</span>
+      ) : null}
+    </div>
+  );
+}
 
 const fmt = (v, casas = 0) => {
   const n = Number(v);
@@ -22,10 +43,11 @@ const COLUNAS = [
   { id: 'qtd', rotulo: 'Qtd', valor: (l) => Number(l.eq.quantidade) || 1, numero: true },
   { id: 'dados', rotulo: 'Dados principais', valor: (l) => l.resumo },
   { id: 'conferencia', rotulo: 'Conferência', valor: (l) => l.bloq * 100 + l.alert },
-  { id: 'status', rotulo: 'Status', valor: (l) => STATUS[l.eq.status]?.ordem ?? 0 }
+  { id: 'conferido', rotulo: 'Conferido', valor: (l) => (l.eq.conferido || l.eq.status === 'approved' ? 1 : 0), centro: true },
+  { id: 'aprovado', rotulo: 'Aprovado', valor: (l) => ORDEM_SITUACAO[situacaoItem(l.eq)], centro: true }
 ];
 
-export default function EquipmentTable({ equipments, obra, podeEditar, onEdit, onDuplicate, onDelete, onViewDataSheet }) {
+export default function EquipmentTable({ equipments, obra, podeEditar, podeConferir, podeAprovar, onConferir, onAprovar, selecionados = new Set(), onSelecionar, onEdit, onDuplicate, onDelete, onViewDataSheet }) {
   const [ordem, setOrdem] = useState({ coluna: 'tag', asc: true });
 
   const linhas = useMemo(() => {
@@ -54,11 +76,22 @@ export default function EquipmentTable({ equipments, obra, podeEditar, onEdit, o
       <table className="w-full text-xs">
         <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
           <tr>
+            {onSelecionar && (
+              <th className="pl-3 pr-1 py-2.5 w-6">
+                <input
+                  type="checkbox"
+                  className="rounded"
+                  title="Selecionar todos"
+                  checked={equipments.length > 0 && equipments.every((e) => selecionados.has(e.id))}
+                  onChange={(ev) => onSelecionar(ev.target.checked ? equipments.map((e) => e.id) : [])}
+                />
+              </th>
+            )}
             {COLUNAS.map((c) => {
               const ativa = ordem.coluna === c.id;
               const Seta = !ativa ? ArrowUpDown : ordem.asc ? ArrowUp : ArrowDown;
               return (
-                <th key={c.id} className={`px-2.5 py-2.5 font-bold whitespace-nowrap ${c.numero ? 'text-right' : 'text-left'}`}>
+                <th key={c.id} className={`px-2.5 py-2.5 font-bold whitespace-nowrap ${c.numero ? 'text-right' : c.centro ? 'text-center' : 'text-left'}`}>
                   <button type="button" onClick={() => alternar(c.id)} className={`inline-flex items-center gap-1 hover:text-slate-800 ${ativa ? 'text-slate-800' : ''}`}>
                     {c.rotulo}
                     <Seta className="w-3 h-3" />
@@ -71,9 +104,24 @@ export default function EquipmentTable({ equipments, obra, podeEditar, onEdit, o
         </thead>
         <tbody className="divide-y divide-slate-100">
           {linhas.map(({ eq, resumo, bloq, alert }) => {
-            const st = STATUS[eq.status] || STATUS.draft;
+            const sit = situacaoItem(eq);
+            const sel = selecionados.has(eq.id);
             return (
-              <tr key={eq.id} className="hover:bg-sky-50/40 transition-colors">
+              <tr key={eq.id} className={`transition-colors ${sel ? 'bg-sky-50' : 'hover:bg-sky-50/40'}`}>
+                {onSelecionar && (
+                  <td className="pl-3 pr-1 py-2.5">
+                    <input
+                      type="checkbox"
+                      className="rounded"
+                      checked={sel}
+                      onChange={(ev) => {
+                        const n = new Set(selecionados);
+                        ev.target.checked ? n.add(eq.id) : n.delete(eq.id);
+                        onSelecionar([...n]);
+                      }}
+                    />
+                  </td>
+                )}
                 <td className="px-2.5 py-2.5 font-mono font-black text-slate-900 whitespace-nowrap">{eq.tag}</td>
                 <td className="px-2.5 py-2.5 max-w-[200px]">
                   <div className="font-bold text-slate-800">{eq.typeName}</div>
@@ -95,12 +143,35 @@ export default function EquipmentTable({ equipments, obra, podeEditar, onEdit, o
                     </span>
                   )}
                 </td>
-                <td className="px-2.5 py-2.5 whitespace-nowrap">
-                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border ${st.classe}`}>
-                    <st.Icone className="w-3 h-3" /> {st.rotulo}
-                  </span>
+                <td className="px-2.5 py-2">
+                  {sit === 'rascunho' ? (
+                    <span className="block text-center text-[11px] font-bold text-slate-500">Rascunho</span>
+                  ) : (
+                    <Ticagem
+                      marcado={!!eq.conferido || sit === 'aprovado'}
+                      registro={eq.conferido}
+                      legado={sit === 'aprovado' && !eq.conferido}
+                      habilitado={podeConferir && sit !== 'aprovado'}
+                      cor="bg-sky-600 border-sky-600"
+                      titulo={sit === 'aprovado' ? 'Desmarque a aprovação antes' : eq.conferido ? 'Desmarcar conferido' : 'Marcar como conferido'}
+                      onClick={() => onConferir(eq, !eq.conferido)}
+                    />
+                  )}
                 </td>
-                <td className="px-2.5 py-2.5 sticky right-0 bg-white">
+                <td className="px-2.5 py-2">
+                  {sit !== 'rascunho' && (
+                    <Ticagem
+                      marcado={sit === 'aprovado'}
+                      registro={eq.aprovado}
+                      legado={sit === 'aprovado' && !eq.aprovado}
+                      habilitado={podeAprovar && (sit === 'aprovado' || !!eq.conferido)}
+                      cor="bg-emerald-600 border-emerald-600"
+                      titulo={sit === 'aprovado' ? 'Desmarcar aprovação' : eq.conferido ? 'Aprovar para compras' : 'Precisa estar conferido'}
+                      onClick={() => onAprovar(eq, sit !== 'aprovado')}
+                    />
+                  )}
+                </td>
+                <td className={`px-2.5 py-2.5 sticky right-0 ${sel ? 'bg-sky-50' : 'bg-white'}`}>
                   <div className="flex items-center justify-end gap-0.5">
                     <button onClick={() => onViewDataSheet(eq)} title="Folha de Dados" className="p-1.5 text-sky-700 hover:bg-sky-50 rounded-lg">
                       <FileText className="w-4 h-4" />
