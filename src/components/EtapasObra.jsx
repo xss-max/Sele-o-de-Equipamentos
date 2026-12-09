@@ -1,5 +1,6 @@
 import React from 'react';
-import { Check, Clock, AlertTriangle, PauseCircle, ArrowRight, Mail, History } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Check, Clock, AlertTriangle, PauseCircle, ArrowRight, Mail, History, ShoppingCart } from 'lucide-react';
 import { ETAPAS, situacaoPrazo, verificarAvanco, proximaEtapa } from '../domain/fluxo/etapas';
 
 // Barra de etapas da obra: onde está, há quanto tempo, prazo, avançar e cobrar.
@@ -63,6 +64,9 @@ export default function EtapasObra({ obra, equipamentos, pode, onAvancar, onCobr
           <span className="text-slate-500">Responsável: <span className="font-semibold text-slate-700">{s.etapa.responsavel}</span></span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link to={`/obras/${obra.id}/compras`} className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl font-bold text-emerald-800 flex items-center gap-1.5">
+            <ShoppingCart className="w-3.5 h-3.5" /> Cotação e compras
+          </Link>
           <button onClick={onRevisoes} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl font-bold text-slate-700 flex items-center gap-1.5">
             <History className="w-3.5 h-3.5" /> Revisões ({(obra.revisoes || []).length})
           </button>

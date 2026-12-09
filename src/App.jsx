@@ -5,6 +5,7 @@ import { PerfilProvider } from './perfis/PerfilContext';
 import { prepararDados } from './dados/migracao';
 import ObrasPage from './pages/ObrasPage';
 import ObraPage from './pages/ObraPage';
+import ComprasPage from './pages/ComprasPage';
 
 // HashRouter: as rotas ficam depois do "#" na URL, o que funciona no
 // GitHub Pages sem nenhuma configuração de servidor.
@@ -40,6 +41,7 @@ export default function App() {
         <Routes>
           <Route path="/obras" element={<ObrasPage />} />
           <Route path="/obras/:obraId" element={<ObraPage />} />
+          <Route path="/obras/:obraId/compras" element={<ComprasPage />} />
           <Route path="*" element={<Navigate to="/obras" replace />} />
         </Routes>
       </HashRouter>

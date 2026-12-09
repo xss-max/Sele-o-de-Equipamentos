@@ -22,7 +22,7 @@ export const ETAPAS = [
   {
     id: 'cotacao', nome: 'Em cotação', prazoPadrao: 15, responsavel: 'Compras / Engenharia', permissao: 'avancarEtapaCompras',
     descricao: 'Fornecedores enviam propostas; a engenharia confere as propostas e o comprador negocia.',
-    paraAvancar: 'Compra finalizada.'
+    paraAvancar: 'Compra registrada (pedido) em todos os equipamentos.'
   },
   {
     id: 'comprada', nome: 'Comprada', prazoPadrao: null, responsavel: '-', permissao: null,
@@ -86,6 +86,10 @@ export function verificarAvanco(obra, equipamentos) {
   if (atual.id === 'conferencia') {
     const faltam = equipamentos.filter((e) => e.status !== 'approved');
     if (faltam.length) return { ok: false, motivo: `${faltam.length} equipamento(s) ainda sem aprovação.`, faltam };
+  }
+  if (atual.id === 'cotacao') {
+    const faltam = equipamentos.filter((e) => !e.compra);
+    if (faltam.length) return { ok: false, motivo: `${faltam.length} equipamento(s) ainda sem compra registrada.`, faltam };
   }
   return { ok: true, proxima: prox };
 }

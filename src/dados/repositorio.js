@@ -58,7 +58,11 @@ export async function salvarObra(obra, usuario) {
 
 export async function removerObra(id, usuario) {
   const db = await abrirBanco();
-  const tx = db.transaction(['obras', 'equipamentos', 'eventos'], 'readwrite');
+  const tx = db.transaction(['obras', 'equipamentos', 'eventos', 'propostas', 'anexos'], 'readwrite');
+  for (const store of ['propostas', 'anexos']) {
+    const ids = await tx.objectStore(store).index('porObra').getAllKeys(id);
+    await Promise.all(ids.map((k) => tx.objectStore(store).delete(k)));
+  }
   const eqIds = await tx.objectStore('equipamentos').index('porObra').getAllKeys(id);
   await Promise.all(eqIds.map((k) => tx.objectStore('equipamentos').delete(k)));
   const evIds = await tx.objectStore('eventos').index('porObra').getAllKeys(id);
@@ -141,6 +145,57 @@ async function tocarObra(obraId) {
   if (obra) {
     await db.put('obras', { ...obra, atualizadoEm: new Date().toISOString() });
   }
+}
+
+// ---- Propostas de fornecedores (Fase 5) ----
+export async function listarPropostas(obraId) {
+  const db = await abrirBanco();
+  const lista = await db.getAllFromIndex('propostas', 'porObra', obraId);
+  return lista.sort((a, b) => (a.criadoEm || '').localeCompare(b.criadoEm || ''));
+}
+
+export async function salvarProposta(obraId, proposta, usuario, acao) {
+  const db = await abrirBanco();
+  const agora = new Date().toISOString();
+  const nova = !proposta.id;
+  const registro = {
+    ...proposta,
+    id: proposta.id || novoId('pr'),
+    obraId,
+    criadoEm: proposta.criadoEm || agora,
+    criadoPor: proposta.criadoPor || usuario?.nome || null,
+    atualizadoEm: agora
+  };
+  await db.put('propostas', registro);
+  await registrarEvento({
+    obraId, objeto: 'proposta', objetoId: registro.id,
+    acao: acao || `${nova ? 'lançou' : 'alterou'} a proposta ${registro.fornecedor} ${registro.numero || ''} ${registro.revisao || ''}`.trim()
+  }, usuario);
+  await tocarObra(obraId);
+  avisar({ tipo: 'proposta', obraId, id: registro.id });
+  return registro;
+}
+
+export async function removerProposta(obraId, id, usuario) {
+  const db = await abrirBanco();
+  const p = await db.get('propostas', id);
+  await db.delete('propostas', id);
+  if (p?.anexo?.id) await db.delete('anexos', p.anexo.id);
+  await registrarEvento({ obraId, objeto: 'proposta', objetoId: id, acao: `excluiu a proposta ${p?.fornecedor || ''} ${p?.numero || ''}`.trim() }, usuario);
+  avisar({ tipo: 'proposta', obraId, id });
+}
+
+// Arquivos anexos (PDF da proposta). Guardados como Blob.
+export async function salvarAnexo(obraId, arquivo) {
+  const db = await abrirBanco();
+  const id = novoId('anx');
+  await db.put('anexos', { id, obraId, nome: arquivo.name, tipo: arquivo.type, tamanho: arquivo.size, dados: arquivo, em: new Date().toISOString() });
+  return { id, nome: arquivo.name, tipo: arquivo.type, tamanho: arquivo.size };
+}
+
+export async function obterAnexo(id) {
+  const db = await abrirBanco();
+  return db.get('anexos', id);
 }
 
 // ---- Histórico (só inclusão: nunca editado nem apagado individualmente) ----

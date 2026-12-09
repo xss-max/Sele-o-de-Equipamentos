@@ -48,6 +48,9 @@ const PERMISSOES = {
   avancarEtapaEngenharia: ['admin', 'engenharia', 'aprovador'],
   avancarEtapaAprovador: ['admin', 'aprovador'],
   avancarEtapaCompras: ['admin', 'compras'],
+  lancarProposta: ['admin', 'compras', 'engenharia', 'aprovador'],
+  aprovarProposta: ['aprovador'],
+  registrarCompra: ['admin', 'compras'],
   exportarCompras: ['admin', 'engenharia', 'aprovador', 'compras'],
   importarExportarJson: ['admin', 'engenharia', 'aprovador']
 };

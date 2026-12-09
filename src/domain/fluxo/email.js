@@ -141,3 +141,36 @@ export function mailtoUrl({ para = [], cc = [], assunto, corpo }) {
   if (body.length > 1800) body = encodeURIComponent(corpo.slice(0, 1200).replace(/\n/g, '\r\n') + '\r\n\r\n(texto completo: use "Copiar texto" no app)');
   return `mailto:${para.join(';')}?${q}&body=${body}`;
 }
+
+/** E-mail de proposta lançada (para análise) ou decidida (para compras) */
+export function emailProposta({ obra, proposta, equipamentos = [], evento, link = '' }) {
+  const porId = new Map(equipamentos.map((e) => [e.id, e]));
+  const nome = `${proposta.fornecedor} ${proposta.numero || ''} ${proposta.revisao || ''}`.replace(/\s+/g, ' ').trim();
+  const itens = proposta.itens.map((i) => {
+    const tag = porId.get(i.equipamentoId)?.tag || i.tag;
+    const d = i.decisao;
+    return `- ${tag}${d ? `: ${d.situacao === 'aprovado' ? 'APROVADO' : 'REPROVADO'}${d.comDivergencia ? ' (com divergência justificada)' : ''}${d.justificativa ? ` - ${d.justificativa}` : ''}` : ''}`;
+  });
+  const lancada = evento === 'lancada';
+  const assunto = `[${nomeObra(obra)}] ${lancada ? 'Proposta para análise' : 'Proposta analisada'}: ${nome}`;
+  const corpo = [
+    'Prezados,',
+    '',
+    lancada
+      ? `Foi lançada no app a proposta ${nome} para a obra ${nomeObra(obra)}. A engenharia deve conferir cada item (o app já compara o ofertado com o especificado) e o Aprovador decide.`
+      : `A proposta ${nome} da obra ${nomeObra(obra)} foi analisada pela engenharia. Itens aprovados podem seguir para compra; registre o número do pedido no app.`,
+    '',
+    'ITENS',
+    ...itens,
+    '',
+    'FLUXO DE TRABALHO',
+    blocoFluxo(obra, etapaPorId(obra.etapa).id),
+    '',
+    link ? `Acesse no app: ${link}` : '',
+    '',
+    'Mensagem gerada pelo app de Seleção de Equipamentos - Climapress.'
+  ].join('\n');
+  const papeis = lancada ? { para: ['emailsEngenharia', 'emailsAprovador'], cc: ['emailsCompras'] } : { para: ['emailsCompras'], cc: ['emailsEngenharia', 'emailsAprovador'] };
+  const para = listaEmails(obra, papeis.para);
+  return { para, cc: listaEmails(obra, papeis.cc).filter((e) => !para.includes(e)), assunto, corpo };
+}

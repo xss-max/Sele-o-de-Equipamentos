@@ -200,3 +200,5 @@ export default function GenericEquipmentModal({ isOpen, onClose, onSave, equipme
     </div>
   );
 }
+
+export { Campo as CampoEntrada };
