@@ -67,7 +67,12 @@ export default function ComprasPage() {
   if (carregando) return <div className="min-h-screen flex items-center justify-center text-slate-500 text-sm gap-2"><Loader2 className="w-5 h-5 animate-spin" /> Carregando...</div>;
   if (!obra) return <div className="p-10 text-center">Obra não encontrada. <Link to="/obras" className="text-sky-600 font-bold">Voltar</Link></div>;
 
-  const aprovados = equipamentos.filter((e) => e.status === 'approved' || e.compra);
+  // Compras vê só o que a engenharia ENVIOU (em lotes); aprovados ainda não enviados ficam na obra
+  const aprovados = equipamentos
+    .filter((e) => e.lote || e.compra)
+    .sort((a, b) => (a.lote?.dataNecessaria || '9').localeCompare(b.lote?.dataNecessaria || '9') || String(a.tag).localeCompare(String(b.tag), 'pt-BR', { numeric: true }));
+  const aguardandoEnvio = equipamentos.filter((e) => e.status === 'approved' && !e.lote && !e.compra).length;
+  const hoje = new Date().toISOString().slice(0, 10);
   const podeLancar = pode('lancarProposta');
   const podeDecidir = pode('aprovarProposta');
   const podeComprar = pode('registrarCompra');
@@ -152,15 +157,17 @@ export default function ComprasPage() {
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <section className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-x-auto">
-          <h2 className="px-4 pt-4 text-xs font-black uppercase tracking-wider text-slate-500">Equipamentos aprovados para compra ({aprovados.length})</h2>
+          <h2 className="px-4 pt-4 text-xs font-black uppercase tracking-wider text-slate-500">Equipamentos enviados pela engenharia ({aprovados.length})</h2>
+          {aguardandoEnvio > 0 && <p className="px-4 text-[11px] text-slate-500">{aguardandoEnvio} aprovado(s) na obra ainda não foram enviados pela engenharia.</p>}
           {aprovados.length === 0 ? (
-            <p className="p-4 text-xs text-slate-500">Nenhum equipamento aprovado ainda. Os itens entram aqui depois de Conferido + Aprovado na obra.</p>
+            <p className="p-4 text-xs text-slate-500">Nenhum equipamento enviado ainda. Os itens entram aqui quando a engenharia clica em “Enviar para Compras” na obra (por lotes, conforme o cronograma).</p>
           ) : (
             <table className="w-full text-xs mt-2">
               <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
                 <tr>
                   <th className="text-left px-3 py-2">TAG</th>
                   <th className="text-left px-3 py-2">Equipamento</th>
+                  <th className="text-left px-3 py-2">Lote / necessário na obra</th>
                   <th className="text-left px-3 py-2">Situação</th>
                   <th className="text-left px-3 py-2">Proposta aprovada</th>
                   <th className="text-left px-3 py-2">Compra</th>
@@ -174,6 +181,16 @@ export default function ComprasPage() {
                     <tr key={eq.id}>
                       <td className="px-3 py-2.5 font-mono font-black">{eq.tag}</td>
                       <td className="px-3 py-2.5"><div className="font-bold">{eq.typeName}</div><div className="text-[11px] text-slate-500">{resumoEquipamento(eq)}</div></td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        {eq.lote ? (
+                          <>
+                            <div className="font-semibold">{eq.lote.nome}</div>
+                            <div className={`text-[11px] ${!eq.compra && eq.lote.dataNecessaria < hoje ? 'text-rose-700 font-bold' : 'text-slate-500'}`}>
+                              {new Date(eq.lote.dataNecessaria + 'T12:00').toLocaleDateString('pt-BR')}{!eq.compra && eq.lote.dataNecessaria < hoje ? ' · atrasado' : ''}
+                            </div>
+                          </>
+                        ) : '—'}
+                      </td>
                       <td className="px-3 py-2.5"><span className={`px-2 py-0.5 rounded-full border text-[11px] font-bold ${SITUACOES_COMPRA[sit].classe}`}>{SITUACOES_COMPRA[sit].rotulo}</span></td>
                       <td className="px-3 py-2.5">
                         {ap ? (

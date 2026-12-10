@@ -158,6 +158,11 @@ export default function ImportarPlanilhaModal({ aberto, onFechar, equipamentos, 
                   </div>
                 </details>
               )}
+              {prep && prep.travados?.length > 0 && (
+                <p className="text-[11px] text-violet-900 bg-violet-50 border border-violet-200 rounded-lg p-2">
+                  <b>Não serão alterados</b> por já estarem enviados para Compras: {prep.travados.map((t) => `${t.tag}${t.lote ? ` (Lote ${t.lote})` : ''}`).join(', ')}. Para alterar, peça a liberação do gerente e importe de novo.
+                </p>
+              )}
               {prep && prep.ausentes.length > 0 && (
                 <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2">
                   <b>Não constam na planilha</b> (dos mesmos tipos): {prep.ausentes.map((e) => e.tag).join(', ')}. O app não exclui nada; verifique se saíram do projeto.

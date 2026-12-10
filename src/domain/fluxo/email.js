@@ -5,7 +5,8 @@ import { ETAPAS, etapaPorId, prazoDaEtapa, situacaoPrazo } from './etapas';
 export const PAPEIS = [
   { id: 'emailsEngenharia', rotulo: 'Engenharia' },
   { id: 'emailsAprovador', rotulo: 'Aprovador' },
-  { id: 'emailsCompras', rotulo: 'Compras' }
+  { id: 'emailsCompras', rotulo: 'Compras' },
+  { id: 'emailsGerente', rotulo: 'Gerente' }
 ];
 
 // Quem recebe em cada etapa (principal) e em cópia
@@ -173,4 +174,80 @@ export function emailProposta({ obra, proposta, equipamentos = [], evento, link 
   const papeis = lancada ? { para: ['emailsEngenharia', 'emailsAprovador'], cc: ['emailsCompras'] } : { para: ['emailsCompras'], cc: ['emailsEngenharia', 'emailsAprovador'] };
   const para = listaEmails(obra, papeis.para);
   return { para, cc: listaEmails(obra, papeis.cc).filter((e) => !para.includes(e)), assunto, corpo };
+}
+
+const dataBR = (iso) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('pt-BR') : '-');
+const RODAPE = 'Mensagem gerada pelo app de Seleção de Equipamentos - Climapress.';
+const montar = (papeis, obra) => {
+  const para = listaEmails(obra, papeis.para);
+  return { para, cc: listaEmails(obra, papeis.cc).filter((e) => !para.includes(e)) };
+};
+const linhaEq = (e) => `- ${e.tag} | ${e.typeName || ''}${e.application ? ` | ${e.application}` : ''} | qtd ${e.quantidade || 1}`;
+
+/** Engenharia envia um lote para Compras */
+export function emailEnvioLote({ obra, lote, equipamentos = [], usuario, link = '' }) {
+  const assunto = `[${nomeObra(obra)}] Lote ${lote.numero} enviado para Compras - necessário na obra em ${dataBR(lote.dataNecessaria)}`;
+  const corpo = [
+    'Prezados,',
+    '',
+    `A engenharia liberou para cotação o lote ${lote.numero} (${lote.nome}) da obra ${nomeObra(obra)}${obra.clientName ? ` (${obra.clientName})` : ''}.`,
+    `Enviado por ${usuario?.nome || '-'} em ${new Date().toLocaleString('pt-BR')}.`,
+    `DATA NECESSÁRIA NA OBRA (cronograma): ${dataBR(lote.dataNecessaria)}`,
+    lote.observacao ? `Observação: ${lote.observacao}` : '',
+    '',
+    `EQUIPAMENTOS (${equipamentos.length}) - planilha em anexo`,
+    ...equipamentos.map(linhaEq),
+    '',
+    'O QUE FAZER AGORA',
+    '1. Compras envia a planilha para os fornecedores e lança as propostas no app (tela "Cotação e compras").',
+    '2. A engenharia confere cada proposta: o app compara o ofertado com o especificado.',
+    '3. Com a proposta aprovada, Compras registra o pedido (número, data e valor).',
+    '',
+    'IMPORTANTE: estes equipamentos ficaram travados no app. Qualquer alteração técnica precisa de liberação do gerente; se acontecer, Compras recebe um aviso.',
+    '',
+    link ? `Acesse a obra no app: ${link}` : '',
+    '',
+    RODAPE
+  ].filter((l, i, arr) => !(l === '' && arr[i - 1] === '')).join('\n');
+  return { ...montar({ para: ['emailsCompras'], cc: ['emailsEngenharia', 'emailsAprovador'] }, obra), assunto, corpo };
+}
+
+/** Item enviado foi alterado (com liberação do gerente) e voltou para conferência */
+export function emailRetiradoDoLote({ obra, itens = [], usuario, link = '' }) {
+  const assunto = `[${nomeObra(obra)}] ATENÇÃO: ${itens.length} equipamento(s) alterado(s) após envio para Compras`;
+  const corpo = [
+    'Prezados,',
+    '',
+    `Os equipamentos abaixo já tinham sido enviados para Compras e foram alterados pela engenharia (com liberação do gerente) em ${new Date().toLocaleString('pt-BR')}${usuario ? `, por ${usuario.nome}` : ''}.`,
+    'Eles SAÍRAM do lote e voltaram para conferência. Suspenda a cotação/compra desses itens até receberem um novo envio.',
+    '',
+    ...itens.map((i) => `- ${i.tag}${i.lote ? ` (era do lote ${i.lote})` : ''}${i.motivo ? ` - motivo: ${i.motivo}` : ''}`),
+    '',
+    link ? `Acesse a obra no app: ${link}` : '',
+    '',
+    RODAPE
+  ].join('\n');
+  return { ...montar({ para: ['emailsCompras'], cc: ['emailsEngenharia', 'emailsAprovador', 'emailsGerente'] }, obra), assunto, corpo };
+}
+
+/** Engenharia pede ao gerente para liberar um item travado */
+export function emailPedidoLiberacao({ obra, equipamento, usuario, motivo = '', link = '' }) {
+  const assunto = `[${nomeObra(obra)}] Pedido de liberação: ${equipamento.tag}`;
+  const corpo = [
+    'Prezado(a) gerente,',
+    '',
+    `Peço a liberação para alterar o equipamento ${equipamento.tag} (${equipamento.typeName || ''}) da obra ${nomeObra(obra)}.`,
+    `Ele já foi enviado para Compras${equipamento.lote ? ` no lote ${equipamento.lote.numero} (${equipamento.lote.nome})` : ''}${equipamento.compra ? ` e já foi comprado (pedido ${equipamento.compra.pedido})` : ''}.`,
+    '',
+    `Motivo: ${motivo || '(descreva aqui)'}`,
+    '',
+    'Como liberar: entre no app com o perfil Gerente, abra a obra e clique no cadeado do equipamento.',
+    'Depois da alteração, o item volta para conferência e Compras é avisado.',
+    '',
+    link ? `Acesse a obra no app: ${link}` : '',
+    '',
+    `${usuario?.nome || ''}`,
+    RODAPE
+  ].join('\n');
+  return { ...montar({ para: ['emailsGerente'], cc: ['emailsEngenharia'] }, obra), assunto, corpo };
 }

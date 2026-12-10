@@ -18,6 +18,11 @@ export const PERFIS = {
     nome: 'Engenharia – Aprovador',
     descricao: 'Tudo da engenharia, mais liberar para compras e aprovar propostas.'
   },
+  gerente: {
+    id: 'gerente',
+    nome: 'Gerente',
+    descricao: 'Acompanha as obras e libera alterações em equipamentos já enviados para Compras.'
+  },
   compras: {
     id: 'compras',
     nome: 'Compras',
@@ -33,6 +38,7 @@ export const PERFIS = {
 export const USUARIOS_SIMULADOS = [
   { id: 'u-eng', nome: 'Projetista (teste)', perfil: 'engenharia' },
   { id: 'u-apr', nome: 'Aprovador (teste)', perfil: 'aprovador' },
+  { id: 'u-ger', nome: 'Gerente (teste)', perfil: 'gerente' },
   { id: 'u-com', nome: 'Comprador (teste)', perfil: 'compras' },
   { id: 'u-con', nome: 'Consulta (teste)', perfil: 'consulta' },
   { id: 'u-adm', nome: 'Administrador (teste)', perfil: 'admin' }
@@ -51,6 +57,8 @@ const PERMISSOES = {
   lancarProposta: ['admin', 'compras', 'engenharia', 'aprovador'],
   aprovarProposta: ['aprovador'],
   registrarCompra: ['admin', 'compras'],
+  enviarCompras: ['admin', 'engenharia', 'aprovador'],
+  liberarEdicao: ['admin', 'gerente'],
   exportarCompras: ['admin', 'engenharia', 'aprovador', 'compras'],
   importarExportarJson: ['admin', 'engenharia', 'aprovador']
 };

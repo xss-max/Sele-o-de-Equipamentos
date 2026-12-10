@@ -5,6 +5,7 @@ import { TIPOS, tipoPorId, opcoesDoCampo } from '../tipos/registro';
 import { m3hToCfm, mmcaToPa, cvToKw } from '../../utils/calculations';
 import { ABA_MAPA, ABA_LISTAS, ABA_INSTRUCOES, normalizar, nomeAba, CAMPOS_CABECALHO, numeroRevisao } from './comum';
 import { formatarValor } from '../tipos/formatar';
+import { estaTravado, aplicarEdicaoEnviado } from '../fluxo/envio';
 
 const vazio = (v) => v === undefined || v === null || String(v).trim() === '';
 
@@ -152,12 +153,15 @@ export function lerPlanilhaPadrao(dados) {
  * Linhas iguais ao que já está na obra não são regravadas (não perdem a aprovação).
  * Itens alterados voltam para conferência e perdem as marcações Conferido/Aprovado.
  * @returns {{ novos, atualizados: object[], mudancas: Object<string, Array<{campo, rotulo, antes, depois}>>,
- *            ausentes: object[], semAlteracao: number, ignorados: number }}
+ *            ausentes: object[], semAlteracao: number, ignorados: number,
+ *            travados: Array<{tag, lote, mudancas}> }}
  */
 export function prepararImportacao(leitura, existentes, { atualizarExistentes = true } = {}) {
   const porTag = new Map(existentes.map((e) => [normalizar(e.tag), e]));
   const novos = [];
   const atualizados = [];
+  const travados = [];
+  const retiradosDoLote = []; // enviados p/ Compras: não são alterados sem liberação do gerente
   const mudancas = {};
   const vistas = new Set();
   let ignorados = 0;
@@ -188,8 +192,17 @@ export function prepararImportacao(leitura, existentes, { atualizarExistentes = 
           semAlteracao++;
           continue;
         }
+        if (estaTravado(atual)) {
+          travados.push({ tag: atual.tag, lote: atual.lote?.numero || null, mudancas: lista });
+          continue;
+        }
         mudancas[atual.id] = lista;
-        atualizados.push({ ...atual, ...ln.dados, id: atual.id, status: 'pending_review', conferido: null, aprovado: null });
+        const novo = { ...atual, ...ln.dados, id: atual.id, status: 'pending_review', conferido: null, aprovado: null };
+        if (atual.lote) {
+          // liberado pelo gerente: sai do lote e volta para conferência
+          atualizados.push(aplicarEdicaoEnviado(atual, novo, true).eq);
+          retiradosDoLote.push({ tag: atual.tag, lote: atual.lote.numero });
+        } else atualizados.push(novo);
       } else {
         novos.push({ ...ln.dados, status: 'pending_review' });
       }
@@ -198,7 +211,7 @@ export function prepararImportacao(leitura, existentes, { atualizarExistentes = 
   // Itens da obra, dos tipos presentes na planilha, que não aparecem nela
   const tiposNaPlanilha = new Set(leitura.abas.map((a) => a.tipo.id));
   const ausentes = existentes.filter((e) => tiposNaPlanilha.has(e.typeId) && !vistas.has(normalizar(e.tag)));
-  return { novos, atualizados, mudancas, ausentes, semAlteracao, ignorados };
+  return { novos, atualizados, mudancas, ausentes, semAlteracao, ignorados, travados, retiradosDoLote };
 }
 
 /** Compara a revisão da planilha com a da obra. */

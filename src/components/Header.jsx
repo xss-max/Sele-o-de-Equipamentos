@@ -14,8 +14,12 @@ import {
   MapPin,
   CheckCircle2,
   AlertTriangle,
-  ArrowLeft
+  ArrowLeft,
+  Send,
+  CalendarClock
 } from 'lucide-react';
+import { contagemSituacoes, situacaoLotes, SITUACOES } from '../domain/fluxo/envio';
+import { etapaAtual } from '../domain/fluxo/etapas';
 
 export default function Header({
   project,
@@ -30,12 +34,23 @@ export default function Header({
   podeEditar = true,
   podeEditarObra = true,
   podeExportar = true,
-  podeJson = true
+  podeJson = true,
+  podeEnviar = false,
+  onOpenEnviar
 }) {
   const [isEditingInfo, setIsEditingInfo] = useState(false);
 
-  const approvedCount = equipments.filter(e => e.status === 'approved').length;
-  const pendingCount = equipments.filter(e => e.status !== 'approved').length;
+  const cont = contagemSituacoes(equipments);
+  const lotesAbertos = situacaoLotes(project, equipments).filter((l) => !l.concluido);
+  const proximoLote = lotesAbertos[0];
+  const dataBR = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('pt-BR');
+  const FAIXA = [
+    ['em_conferencia', 'text-amber-300', cont.em_conferencia + cont.rascunho],
+    ['conferido', 'text-sky-300', cont.conferido],
+    ['aprovado', 'text-emerald-300', cont.aprovado],
+    ['enviado', 'text-violet-300', cont.enviado],
+    ['comprado', 'text-slate-200', cont.comprado]
+  ];
 
   return (
     <header className="bg-slate-900 text-white border-b border-slate-800 shadow-xl sticky top-0 z-30">
@@ -82,19 +97,6 @@ export default function Header({
           {/* Quick Metrics & Actions */}
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <SeletorPerfil />
-            {/* Status Pills */}
-            <div className="flex items-center bg-slate-800/80 border border-slate-700/60 rounded-xl px-3 py-1.5 text-xs gap-3">
-              <span className="flex items-center gap-1.5 text-emerald-400 font-semibold">
-                <CheckCircle2 className="w-4 h-4" />
-                {approvedCount} Aprovados
-              </span>
-              <div className="w-px h-4 bg-slate-700" />
-              <span className="flex items-center gap-1.5 text-amber-400 font-semibold">
-                <AlertTriangle className="w-4 h-4" />
-                {pendingCount} Pendentes
-              </span>
-            </div>
-
             {/* Checklist Button */}
             <button
               onClick={onOpenChecklist}
@@ -106,7 +108,14 @@ export default function Header({
             </button>
 
             {/* Export To Excel */}
-            {podeExportar && <button
+            {podeEnviar ? <button
+              onClick={onOpenEnviar}
+              className="flex items-center gap-2 px-3.5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-900/30 active:scale-95"
+              title="Montar um lote com os equipamentos aprovados e enviar para cotação"
+            >
+              <Send className="w-4 h-4" />
+              <span>Enviar para Compras</span>
+            </button> : podeExportar && <button
               onClick={onOpenExport}
               className="flex items-center gap-2 px-3.5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-900/30 active:scale-95"
             >
@@ -226,6 +235,26 @@ export default function Header({
             </div>
           </div>
         )}
+      </div>
+
+      {/* Faixa fixa: etapa da obra e onde está cada equipamento */}
+      <div className="border-t border-slate-800 bg-slate-950/60">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-semibold">
+          <span className="text-slate-400">Etapa: <b className="text-white">{etapaAtual(project).nome}</b></span>
+          <span className="w-px h-3.5 bg-slate-700" />
+          {FAIXA.map(([id, cor, n]) => (
+            <span key={id} className={cor}>{n} {SITUACOES[id].rotulo.toLowerCase()}</span>
+          ))}
+          <span className="text-slate-500">de {equipments.length}</span>
+          {proximoLote && (
+            <span className={`ml-auto flex items-center gap-1 ${proximoLote.atrasado ? 'text-rose-300' : proximoLote.proximo ? 'text-amber-300' : 'text-slate-300'}`}>
+              <CalendarClock className="w-3.5 h-3.5" />
+              {proximoLote.lote.nome}: necessário na obra em {dataBR(proximoLote.lote.dataNecessaria)}
+              {proximoLote.atrasado ? ` (atrasado ${-proximoLote.diasParaData} dia(s))` : proximoLote.proximo ? ` (faltam ${proximoLote.diasParaData} dia(s))` : ''}
+              {' '}· {proximoLote.comprados}/{proximoLote.itens.length} comprados
+            </span>
+          )}
+        </div>
       </div>
     </header>
   );

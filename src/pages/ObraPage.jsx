@@ -15,9 +15,13 @@ import ExportarPlanilhaModal from '../components/ExportarPlanilhaModal';
 import EtapasObra from '../components/EtapasObra';
 import EmailModal from '../components/EmailModal';
 import RevisoesModal from '../components/RevisoesModal';
+import EnviarComprasModal from '../components/EnviarComprasModal';
+import TravadoModal from '../components/TravadoModal';
+import { criarLote, estaTravado, liberarEdicao, aplicarEdicaoEnviado, situacaoGeral } from '../domain/fluxo/envio';
+import { exportToPurchasingExcel } from '../utils/excelExporter';
 import { verificarAvanco, avancarEtapa, etapaPorId } from '../domain/fluxo/etapas';
-import { situacaoItem, aplicarEdicao, marcarConferido, desmarcarConferido, marcarAprovado, desmarcarAprovado } from '../domain/fluxo/aprovacao';
-import { emailMudancaEtapa, emailCobranca, emailRevisao } from '../domain/fluxo/email';
+import { camposAlterados, aplicarEdicao, marcarConferido, desmarcarConferido, marcarAprovado, desmarcarAprovado } from '../domain/fluxo/aprovacao';
+import { emailMudancaEtapa, emailCobranca, emailRevisao, emailEnvioLote, emailRetiradoDoLote, emailPedidoLiberacao } from '../domain/fluxo/email';
 import { TIPOS, FAMILIAS, tipoPorId } from '../domain/tipos/registro';
 import { baixarPlanilhaPadrao } from '../domain/planilha/modelo';
 
@@ -76,6 +80,10 @@ export default function ObraPage() {
   const [isExportPlanilhaOpen, setIsExportPlanilhaOpen] = useState(false);
   const [selecionados, setSelecionados] = useState(new Set());
   const [emailAtual, setEmailAtual] = useState(null);
+  const [emailSeguinte, setEmailSeguinte] = useState(null);
+  const [enviarAberto, setEnviarAberto] = useState(false);
+  const [travadoEq, setTravadoEq] = useState(null);
+  const podeEnviar = pode('enviarCompras');
   const [revisoesAberto, setRevisoesAberto] = useState(false);
   const linkApp = typeof window !== 'undefined' ? window.location.href : '';
   const podeConferir = pode('conferirEquipamento');
@@ -135,9 +143,14 @@ export default function ObraPage() {
       };
       const salva = await salvarObra(obraNova, usuario);
       setProjectLocal(salva);
-      if (registro.alterados.length || registro.novos.length) {
-        setEmailAtual({ titulo: `Avisar a equipe: revisão ${registro.rev}`, email: emailRevisao({ obra: salva, revisao: registro, link: linkApp }) });
-      }
+      const emailRev = registro.alterados.length || registro.novos.length
+        ? { titulo: `Avisar a equipe: revisão ${registro.rev}`, email: emailRevisao({ obra: salva, revisao: registro, link: linkApp }) }
+        : null;
+      if (prep.retiradosDoLote?.length) {
+        const motivoDe = new Map(equipments.filter((e) => e.liberacao).map((e) => [e.tag, e.liberacao.motivo]));
+        setEmailAtual({ titulo: 'Avisar Compras: itens alterados após o envio', email: emailRetiradoDoLote({ obra: salva, itens: prep.retiradosDoLote.map((i) => ({ ...i, motivo: motivoDe.get(i.tag) })), usuario, link: linkApp }) });
+        setEmailSeguinte(emailRev);
+      } else if (emailRev) setEmailAtual(emailRev);
     } catch (err) {
       avisarErro(err);
       throw err;
@@ -157,6 +170,11 @@ export default function ObraPage() {
   const handleCreateOrUpdate = async (formData) => {
     if (!podeEditar) return;
     const antes = editingEquipment ? equipments.find((e) => e.id === editingEquipment.id) || editingEquipment : null;
+    if (antes && estaTravado(antes)) {
+      alert('Este equipamento já foi enviado para Compras e está travado. Peça a liberação do gerente.');
+      return;
+    }
+    const mudouTecnico = !!antes && camposAlterados(antes, formData).length > 0;
     let dados = aplicarEdicao(antes, { ...formData });
     const querAprovar = dados.status === 'approved' && antes?.status !== 'approved';
     if (querAprovar) {
@@ -169,10 +187,18 @@ export default function ObraPage() {
     } else if (dados.status !== 'approved') {
       dados = { ...dados, aprovado: null };
     }
+    const envio = aplicarEdicaoEnviado(antes, dados, mudouTecnico);
+    dados = envio.eq;
     try {
       await salvarEquipamento(obraId, antes ? { ...dados, id: antes.id } : dados, usuario);
       setIsModalOpen(false);
       setEditingEquipment(null);
+      if (envio.saiuDoLote) {
+        setEmailAtual({
+          titulo: 'Avisar Compras: item alterado após o envio',
+          email: emailRetiradoDoLote({ obra: project, itens: [{ tag: dados.tag, lote: antes.lote.numero, motivo: antes.liberacao?.motivo }], usuario, link: linkApp })
+        });
+      }
     } catch (err) {
       avisarErro(err);
     }
@@ -231,18 +257,56 @@ export default function ObraPage() {
     }
   };
 
+  // Envio para Compras em lotes
+  const handleEnviarLote = async ({ ids, nome, dataNecessaria, observacao }) => {
+    const lista = equipments.filter((e) => ids.includes(e.id));
+    const r = criarLote(project, lista, { nome, dataNecessaria, observacao }, usuario);
+    if (!r.ok) return alert(r.motivo);
+    clearTimeout(timerRef.current);
+    try {
+      await salvarEquipamentosEmLote(obraId, r.equipamentos, usuario, `enviou para Compras (${r.lote.nome}):`);
+      const salva = await salvarObra(r.obra, usuario);
+      await registrarEvento({ obraId, objeto: 'obra', objetoId: obraId, acao: `enviou o ${r.lote.nome} para Compras (${r.equipamentos.length} itens, necessário em ${dataNecessaria})` }, usuario);
+      setProjectLocal(salva);
+      setEnviarAberto(false);
+      setSelecionados(new Set());
+      try {
+        exportToPurchasingExcel({ ...salva, revision: `${salva.revision || 'R00'}_Lote${r.lote.numero}` }, r.equipamentos);
+      } catch (err) {
+        alert('O lote foi registrado, mas a planilha não foi gerada: ' + err.message);
+      }
+      setEmailAtual({ titulo: `Avisar Compras: ${r.lote.nome}`, email: emailEnvioLote({ obra: salva, lote: r.lote, equipamentos: r.equipamentos, usuario, link: linkApp }) });
+    } catch (err) {
+      avisarErro(err);
+    }
+  };
+
+  const handleLiberar = async (eq, motivo) => {
+    const r = liberarEdicao(eq, usuario, motivo);
+    if (!r.ok) return alert(r.motivo);
+    await salvarEquipamento(obraId, r.eq, usuario).catch(avisarErro);
+    setTravadoEq(null);
+  };
+
+  const handlePedirLiberacao = (eq, motivo) => {
+    setTravadoEq(null);
+    setEmailAtual({ titulo: `Pedir liberação: ${eq.tag}`, email: emailPedidoLiberacao({ obra: project, equipamento: eq, usuario, motivo, link: linkApp }) });
+  };
+
   const handleCobrar = () => {
     setEmailAtual({ titulo: 'Cobrança da etapa', email: emailCobranca({ obra: project, equipamentos: equipments, link: linkApp }) });
   };
 
   const handleDuplicate = async (equipment) => {
     if (!podeEditar) return;
-    const { id, criadoEm, ...resto } = equipment;
+    const { id, criadoEm, lote, liberacao, historicoLotes, compra, ...resto } = equipment;
     await salvarEquipamento(obraId, { ...resto, tag: `${equipment.tag}-COPIA`, status: 'pending_review', conferido: null, aprovado: null }, usuario).catch(avisarErro);
   };
 
   const handleDelete = async (id) => {
     if (!podeEditar) return;
+    const eq = equipments.find((e) => e.id === id);
+    if (eq?.lote || eq?.compra) return alert('Equipamento já enviado para Compras não pode ser excluído.');
     if (confirm('Tem certeza que deseja remover este equipamento da seleção?')) {
       await removerEquipamento(obraId, id, usuario).catch(avisarErro);
     }
@@ -343,7 +407,7 @@ export default function ObraPage() {
       (eq.model && eq.model.toLowerCase().includes(term));
 
     const matchesType = filterType === 'all' || eq.typeId === filterType;
-    const matchesStatus = filterStatus === 'all' || situacaoItem(eq) === filterStatus;
+    const matchesStatus = filterStatus === 'all' || situacaoGeral(eq) === filterStatus;
     const matchesMfg = filterManufacturer === 'all' || eq.manufacturer === filterManufacturer;
 
     return matchesSearch && matchesType && matchesStatus && matchesMfg;
@@ -367,6 +431,8 @@ export default function ObraPage() {
         podeEditarObra={podeEditarObra}
         podeExportar={pode('exportarCompras')}
         podeJson={pode('importarExportarJson')}
+        podeEnviar={podeEnviar}
+        onOpenEnviar={() => setEnviarAberto(true)}
       />
 
       {/* Main Container */}
@@ -485,7 +551,9 @@ export default function ObraPage() {
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
               >
                 <option value="all">Todos os Status</option>
-                <option value="aprovado">Aprovados para compras</option>
+                <option value="comprado">Comprados</option>
+                <option value="enviado">Enviados p/ Compras</option>
+                <option value="aprovado">Aprovados (aguardando envio)</option>
                 <option value="conferido">Conferidos (aguardando aprovação)</option>
                 <option value="em_conferencia">Em conferência</option>
                 <option value="rascunho">Rascunhos</option>
@@ -503,6 +571,7 @@ export default function ObraPage() {
               <span className="font-bold mr-2">{selecionados.size} selecionado(s)</span>
               {podeConferir && <button onClick={conferirSelecionados} className="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 rounded-lg font-bold">Marcar como conferidos</button>}
               {podeAprovar && <button onClick={aprovarSelecionados} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 rounded-lg font-bold">Aprovar selecionados</button>}
+              {podeEnviar && <button onClick={() => setEnviarAberto(true)} className="px-3 py-1.5 bg-violet-600 hover:bg-violet-500 rounded-lg font-bold">Enviar selecionados para Compras</button>}
               <button onClick={() => setSelecionados(new Set())} className="px-3 py-1.5 hover:bg-sky-800 rounded-lg font-bold ml-auto">Limpar seleção</button>
             </div>
           )}
@@ -520,6 +589,7 @@ export default function ObraPage() {
             onDuplicate={handleDuplicate}
             onDelete={handleDelete}
             onViewDataSheet={(eq) => setSelectedForDataSheet(eq)}
+            onTravado={(eq) => setTravadoEq(eq)}
           />
           </>
         ) : (
@@ -568,8 +638,30 @@ export default function ObraPage() {
       <EmailModal
         email={emailAtual?.email}
         titulo={emailAtual?.titulo}
-        onFechar={() => setEmailAtual(null)}
+        onFechar={() => {
+          setEmailAtual(emailSeguinte);
+          setEmailSeguinte(null);
+        }}
         onEditarEquipe={podeEditarObra ? () => { setEmailAtual(null); setIsObraFormOpen(true); } : undefined}
+      />
+      <EnviarComprasModal
+        aberto={enviarAberto}
+        obra={project}
+        equipamentos={equipments}
+        selecionadosIds={[...selecionados]}
+        onFechar={() => setEnviarAberto(false)}
+        onEnviar={handleEnviarLote}
+        onSoExportar={() => {
+          setEnviarAberto(false);
+          setIsExportModalOpen(true);
+        }}
+      />
+      <TravadoModal
+        equipamento={travadoEq}
+        podeLiberar={pode('liberarEdicao')}
+        onFechar={() => setTravadoEq(null)}
+        onLiberar={handleLiberar}
+        onPedir={handlePedirLiberacao}
       />
       <RevisoesModal aberto={revisoesAberto} obra={project} onFechar={() => setRevisoesAberto(false)} />
       <TipoPickerModal aberto={isPickerOpen} onFechar={() => setIsPickerOpen(false)} onEscolher={escolherTipo} />

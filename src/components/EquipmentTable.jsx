@@ -1,15 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import { Copy, Edit2, Trash2, FileText, ShieldAlert, ShieldCheck, ArrowUpDown, ArrowUp, ArrowDown, Check } from 'lucide-react';
+import { Copy, Edit2, Trash2, FileText, ShieldAlert, ShieldCheck, ArrowUpDown, ArrowUp, ArrowDown, Check, Lock, LockOpen } from 'lucide-react';
 import { avaliar } from '../domain/regras/motor';
 import { resumoEquipamento } from '../domain/tipos/registro';
 import { situacaoItem } from '../domain/fluxo/aprovacao';
+import { SITUACOES, situacaoGeral, estaTravado } from '../domain/fluxo/envio';
 
 const ORDEM_SITUACAO = { rascunho: 0, em_conferencia: 1, conferido: 2, aprovado: 3 };
 const quando = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
 
-function Ticagem({ marcado, registro, habilitado, titulo, cor, onClick, legado }) {
+function Ticagem({ rotulo, marcado, registro, habilitado, titulo, cor, onClick, legado }) {
   return (
-    <div className="flex flex-col items-center gap-0.5 min-w-[84px]">
+    <div className="flex flex-col items-center gap-0.5 min-w-[56px]">
+      <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">{rotulo}</span>
       <button
         type="button"
         disabled={!habilitado}
@@ -38,16 +40,16 @@ const fmt = (v, casas = 0) => {
 
 const COLUNAS = [
   { id: 'tag', rotulo: 'TAG', valor: (l) => l.eq.tag || '' },
+  { id: 'situacao', rotulo: 'Situação', valor: (l) => SITUACOES[situacaoGeral(l.eq)].ordem },
   { id: 'tipo', rotulo: 'Equipamento', valor: (l) => l.eq.typeName || '' },
   { id: 'fabricante', rotulo: 'Fabricante', valor: (l) => l.eq.manufacturer || '' },
   { id: 'qtd', rotulo: 'Qtd', valor: (l) => Number(l.eq.quantidade) || 1, numero: true },
   { id: 'dados', rotulo: 'Dados principais', valor: (l) => l.resumo },
   { id: 'conferencia', rotulo: 'Conferência', valor: (l) => l.bloq * 100 + l.alert },
-  { id: 'conferido', rotulo: 'Conferido', valor: (l) => (l.eq.conferido || l.eq.status === 'approved' ? 1 : 0), centro: true },
-  { id: 'aprovado', rotulo: 'Aprovado', valor: (l) => ORDEM_SITUACAO[situacaoItem(l.eq)], centro: true }
+  { id: 'marcacoes', rotulo: 'Conferido / Aprovado', valor: (l) => ORDEM_SITUACAO[situacaoItem(l.eq)], centro: true }
 ];
 
-export default function EquipmentTable({ equipments, obra, podeEditar, podeConferir, podeAprovar, onConferir, onAprovar, selecionados = new Set(), onSelecionar, onEdit, onDuplicate, onDelete, onViewDataSheet }) {
+export default function EquipmentTable({ equipments, obra, podeEditar, podeConferir, podeAprovar, onConferir, onAprovar, selecionados = new Set(), onSelecionar, onEdit, onDuplicate, onDelete, onViewDataSheet, onTravado }) {
   const [ordem, setOrdem] = useState({ coluna: 'tag', asc: true });
 
   const linhas = useMemo(() => {
@@ -105,6 +107,8 @@ export default function EquipmentTable({ equipments, obra, podeEditar, podeConfe
         <tbody className="divide-y divide-slate-100">
           {linhas.map(({ eq, resumo, bloq, alert }) => {
             const sit = situacaoItem(eq);
+            const geral = situacaoGeral(eq);
+            const travado = estaTravado(eq);
             const sel = selecionados.has(eq.id);
             return (
               <tr key={eq.id} className={`transition-colors ${sel ? 'bg-sky-50' : 'hover:bg-sky-50/40'}`}>
@@ -123,16 +127,29 @@ export default function EquipmentTable({ equipments, obra, podeEditar, podeConfe
                   </td>
                 )}
                 <td className="px-2.5 py-2.5 font-mono font-black text-slate-900 whitespace-nowrap">{eq.tag}</td>
-                <td className="px-2.5 py-2.5 max-w-[200px]">
+                <td className="px-2.5 py-2.5 whitespace-nowrap">
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold ${SITUACOES[geral].cor}`}>
+                    {(geral === 'enviado' || geral === 'comprado') && (travado ? <Lock className="w-3 h-3" /> : <LockOpen className="w-3 h-3" />)}
+                    {SITUACOES[geral].rotulo}
+                  </span>
+                  {eq.lote && (
+                    <div className="text-[10px] text-slate-500 mt-0.5" title={`Enviado por ${eq.lote.por} em ${new Date(eq.lote.em).toLocaleString('pt-BR')}`}>
+                      Lote {eq.lote.numero} · obra em {new Date(`${eq.lote.dataNecessaria}T12:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
+                    </div>
+                  )}
+                  {eq.compra && <div className="text-[10px] text-slate-500 mt-0.5">Pedido {eq.compra.pedido}</div>}
+                  {eq.liberacao && <div className="text-[10px] font-bold text-amber-700 mt-0.5" title={eq.liberacao.motivo}>Liberado p/ edição por {eq.liberacao.por.replace(' (teste)', '')}</div>}
+                </td>
+                <td className="px-2.5 py-2.5 max-w-[170px]">
                   <div className="font-bold text-slate-800">{eq.typeName}</div>
                   <div className="text-[11px] text-slate-500">{eq.application}</div>
                 </td>
                 <td className="px-2.5 py-2.5">
                   <div className="font-semibold text-slate-800">{eq.manufacturer}</div>
-                  <div className="text-[11px] text-slate-500 truncate max-w-[160px]" title={eq.model}>{eq.model || 'Modelo sob consulta'}</div>
+                  <div className="text-[11px] text-slate-500 truncate max-w-[130px]" title={eq.model}>{eq.model || 'Modelo sob consulta'}</div>
                 </td>
                 <td className="px-2.5 py-2.5 text-right font-mono font-bold text-slate-900">{fmt(eq.quantidade || 1)}</td>
-                <td className="px-2.5 py-2.5 font-semibold text-slate-800 min-w-[180px]">{resumo || '—'}</td>
+                <td className="px-2.5 py-2.5 font-semibold text-slate-800 min-w-[150px]">{resumo || '—'}</td>
                 <td className="px-2.5 py-2.5 whitespace-nowrap">
                   {bloq === 0 && alert === 0 ? (
                     <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold"><ShieldCheck className="w-3.5 h-3.5" /> OK</span>
@@ -147,28 +164,28 @@ export default function EquipmentTable({ equipments, obra, podeEditar, podeConfe
                   {sit === 'rascunho' ? (
                     <span className="block text-center text-[11px] font-bold text-slate-500">Rascunho</span>
                   ) : (
-                    <Ticagem
-                      marcado={!!eq.conferido || sit === 'aprovado'}
-                      registro={eq.conferido}
-                      legado={sit === 'aprovado' && !eq.conferido}
-                      habilitado={podeConferir && sit !== 'aprovado'}
-                      cor="bg-sky-600 border-sky-600"
-                      titulo={sit === 'aprovado' ? 'Desmarque a aprovação antes' : eq.conferido ? 'Desmarcar conferido' : 'Marcar como conferido'}
-                      onClick={() => onConferir(eq, !eq.conferido)}
-                    />
-                  )}
-                </td>
-                <td className="px-2.5 py-2">
-                  {sit !== 'rascunho' && (
-                    <Ticagem
-                      marcado={sit === 'aprovado'}
-                      registro={eq.aprovado}
-                      legado={sit === 'aprovado' && !eq.aprovado}
-                      habilitado={podeAprovar && (sit === 'aprovado' || !!eq.conferido)}
-                      cor="bg-emerald-600 border-emerald-600"
-                      titulo={sit === 'aprovado' ? 'Desmarcar aprovação' : eq.conferido ? 'Aprovar para compras' : 'Precisa estar conferido'}
-                      onClick={() => onAprovar(eq, sit !== 'aprovado')}
-                    />
+                    <div className="flex items-start justify-center gap-0.5">
+                      <Ticagem
+                        rotulo="Conferido"
+                        marcado={!!eq.conferido || sit === 'aprovado'}
+                        registro={eq.conferido}
+                        legado={sit === 'aprovado' && !eq.conferido}
+                        habilitado={podeConferir && sit !== 'aprovado' && !travado}
+                        cor="bg-sky-600 border-sky-600"
+                        titulo={travado ? 'Enviado para Compras: travado' : sit === 'aprovado' ? 'Desmarque a aprovação antes' : eq.conferido ? 'Desmarcar conferido' : 'Marcar como conferido'}
+                        onClick={() => onConferir(eq, !eq.conferido)}
+                      />
+                      <Ticagem
+                        rotulo="Aprovado"
+                        marcado={sit === 'aprovado'}
+                        registro={eq.aprovado}
+                        legado={sit === 'aprovado' && !eq.aprovado}
+                        habilitado={podeAprovar && !travado && (sit === 'aprovado' || !!eq.conferido)}
+                        cor="bg-emerald-600 border-emerald-600"
+                        titulo={travado ? 'Enviado para Compras: travado' : sit === 'aprovado' ? 'Desmarcar aprovação' : eq.conferido ? 'Aprovar para compras' : 'Precisa estar conferido'}
+                        onClick={() => onAprovar(eq, sit !== 'aprovado')}
+                      />
+                    </div>
                   )}
                 </td>
                 <td className={`px-2.5 py-2.5 sticky right-0 ${sel ? 'bg-sky-50' : 'bg-white'}`}>
@@ -176,11 +193,20 @@ export default function EquipmentTable({ equipments, obra, podeEditar, podeConfe
                     <button onClick={() => onViewDataSheet(eq)} title="Folha de Dados" className="p-1.5 text-sky-700 hover:bg-sky-50 rounded-lg">
                       <FileText className="w-4 h-4" />
                     </button>
+                    {!podeEditar && travado && onTravado && (
+                      <button onClick={() => onTravado(eq)} title="Enviado para Compras: travado" className="p-1.5 text-violet-700 hover:bg-violet-50 rounded-lg"><Lock className="w-4 h-4" /></button>
+                    )}
                     {podeEditar && (
                       <>
                         <button onClick={() => onDuplicate(eq)} title="Duplicar" className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg"><Copy className="w-4 h-4" /></button>
-                        <button onClick={() => onEdit(eq)} title="Editar especificação" className="p-1.5 text-sky-600 hover:bg-sky-50 rounded-lg"><Edit2 className="w-4 h-4" /></button>
-                        <button onClick={() => onDelete(eq.id)} title="Excluir" className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"><Trash2 className="w-4 h-4" /></button>
+                        {travado ? (
+                          <button onClick={() => onTravado?.(eq)} title="Enviado para Compras: travado. Clique para pedir ou dar liberação." className="p-1.5 text-violet-700 hover:bg-violet-50 rounded-lg"><Lock className="w-4 h-4" /></button>
+                        ) : (
+                          <>
+                            <button onClick={() => onEdit(eq)} title="Editar especificação" className="p-1.5 text-sky-600 hover:bg-sky-50 rounded-lg"><Edit2 className="w-4 h-4" /></button>
+                            {!eq.lote && !eq.compra && <button onClick={() => onDelete(eq.id)} title="Excluir" className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"><Trash2 className="w-4 h-4" /></button>}
+                          </>
+                        )}
                       </>
                     )}
                   </div>

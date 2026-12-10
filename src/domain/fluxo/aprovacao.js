@@ -5,7 +5,7 @@
 import { avaliar } from '../regras/motor';
 
 const CAMPOS_CONTROLE = new Set([
-  'id', 'obraId', 'status', 'conferido', 'aprovado', 'justificativas',
+  'id', 'obraId', 'status', 'conferido', 'aprovado', 'justificativas', 'lote', 'liberacao', 'historicoLotes', 'compra',
   'criadoEm', 'atualizadoEm', 'atualizadoPor', 'flowRateCfm', 'staticPressurePa', 'motorPowerKw', 'typeName'
 ]);
 
@@ -39,7 +39,11 @@ export function marcarConferido(eq, usuario) {
   return { ok: true, eq: { ...eq, conferido: registro(usuario) } };
 }
 
+const travado = (eq) => !!(eq.lote || eq.compra) && !eq.liberacao;
+const MOTIVO_TRAVA = 'Equipamento já enviado para Compras. Peça a liberação do gerente para alterar.';
+
 export function desmarcarConferido(eq) {
+  if (travado(eq)) return { ok: false, motivo: MOTIVO_TRAVA };
   return { ok: true, eq: { ...eq, conferido: null, aprovado: null, status: eq.status === 'approved' ? 'pending_review' : eq.status } };
 }
 
@@ -54,6 +58,7 @@ export function marcarAprovado(eq, usuario, obra) {
 }
 
 export function desmarcarAprovado(eq) {
+  if (travado(eq)) return { ok: false, motivo: MOTIVO_TRAVA };
   return { ok: true, eq: { ...eq, status: 'pending_review', aprovado: null } };
 }
 
