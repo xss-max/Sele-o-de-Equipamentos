@@ -144,42 +144,18 @@ export const REGRAS_EQUIPAMENTOS = [
   }),
 
   // ---------- Torre ----------
-  r({
-    id: 'torre.approach', grupo: 'Torre', titulo: 'Approach sobre o bulbo úmido', nivel: 'alerta', fonte: 'bp',
-    referencia: 'Boa prática: approach ≥ 2,8 °C; bulbo úmido de projeto pela NBR 16401-1',
-    porQue: 'Quanto mais perto do bulbo úmido, maior e mais cara a torre. Abaixo de 2,8 °C o custo dispara.',
-    aplica: (eq) => de('torre')(eq) && num(eq.tempSaidaC) !== null && num(eq.bulboUmidoC) !== null,
-    verifica: (eq) => {
-      const a = num(eq.tempSaidaC) - num(eq.bulboUmidoC);
-      return a < 2.8 ? `Approach de ${a.toFixed(1)} °C.` : null;
-    }
-  }),
-  r({
-    id: 'torre.legionella', grupo: 'Torre', titulo: 'Controle de Legionella', nivel: 'bloqueio', fonte: 'bp',
-    referencia: 'Boa prática; PMOC (Lei 13.589/2018)',
-    porQue: 'Torres mal cuidadas espalham Legionella pelas gotas arrastadas.',
-    aplica: de('torre'),
-    verifica: (eq) => (!marcado(eq.eliminadorGotas) || !marcado(eq.tratamentoAgua) ? 'Exigir eliminador de gotas e tratamento de água.' : null)
-  }),
 
   // ---------- Trocador ----------
   r({
     id: 'tc.perda', grupo: 'Trocador', titulo: 'Perda de carga do trocador', nivel: 'alerta', fonte: 'bp',
     referencia: 'Projeto hidráulico',
     porQue: 'Perda maior que a prevista obriga a trocar as bombas.',
-    aplica: (eq) => de('trocador')(eq) && num(eq.perdaMaxPermitidaKpa) !== null,
+    aplica: (eq) => de('trocador')(eq) && num(eq.perdaMaxPermitidaMca) !== null,
     verifica: (eq) => {
-      const max = num(eq.perdaMaxPermitidaKpa);
-      const p1 = num(eq.perdaPrimarioKpa) || 0, p2 = num(eq.perdaSecundarioKpa) || 0;
-      return p1 > max || p2 > max ? `Perda acima de ${max} kPa.` : null;
+      const max = num(eq.perdaMaxPermitidaMca);
+      const p1 = num(eq.perdaPrimarioMca) || 0, p2 = num(eq.perdaSecundarioMca) || 0;
+      return p1 > max || p2 > max ? `Perda acima de ${max} mca.` : null;
     }
-  }),
-  r({
-    id: 'tc.nr13', grupo: 'Trocador', titulo: 'Enquadramento na NR-13', nivel: 'alerta', fonte: 'norma',
-    referencia: 'NR-13 (vasos de pressão)',
-    porQue: 'Vaso enquadrado na NR-13 exige prontuário, placa e inspeções periódicas.',
-    aplica: de('trocador'),
-    verifica: (eq) => (!marcado(eq.nr13Verificado) ? 'Verificar enquadramento na NR-13.' : null)
   }),
 
   // ---------- Válvula ----------
@@ -262,17 +238,17 @@ export const REGRAS_EQUIPAMENTOS = [
     verifica: (eq) => (num(eq.velocidadeFaceMs) > 2.5 ? `${eq.velocidadeFaceMs} m/s na serpentina.` : null)
   }),
   r({
-    id: 'ar.ar_externo', grupo: 'Fancoil / AHU', titulo: 'Vazão mínima de ar externo', nivel: 'bloqueio', fonte: 'norma',
+    id: 'ar.ar_externo', grupo: 'AHU', titulo: 'Vazão mínima de ar externo', nivel: 'bloqueio', fonte: 'norma',
     referencia: 'NBR 16401-3; NBR 7256 em saúde',
     porQue: 'Ar externo abaixo do mínimo acumula CO₂ e contaminantes.',
-    aplica: (eq) => de('fancoil', 'ahu')(eq) && num(eq.vazaoArExternoMinM3h) !== null,
+    aplica: (eq) => de('ahu')(eq) && num(eq.vazaoArExternoMinM3h) !== null,
     verifica: (eq) => ((num(eq.vazaoArExternoM3h) || 0) < num(eq.vazaoArExternoMinM3h) ? `Ar externo ${eq.vazaoArExternoM3h || 0} < ${eq.vazaoArExternoMinM3h} m³/h.` : null)
   }),
   r({
-    id: 'ar.filtragem', grupo: 'Fancoil / AHU', titulo: 'Filtragem', nivel: 'bloqueio', fonte: 'norma',
+    id: 'ar.filtragem', grupo: 'AHU', titulo: 'Filtragem', nivel: 'bloqueio', fonte: 'norma',
     referencia: 'NBR 16401-3; NBR 7256 em saúde',
     porQue: 'A classe de filtragem mínima depende do uso do ambiente.',
-    aplica: de('fancoil', 'ahu'),
+    aplica: de('ahu'),
     verifica: (eq) => {
       if (eq.filtragem === 'Sem filtro' || vazio(eq.filtragem)) return 'Defina a filtragem.';
       if (vazio(eq.filtragemExigida)) return 'Informe a filtragem exigida para o uso, para conferência.';
@@ -280,17 +256,17 @@ export const REGRAS_EQUIPAMENTOS = [
     }
   }),
   r({
-    id: 'ar.pressao_externa', grupo: 'Fancoil / AHU', titulo: 'Pressão externa x perda dos dutos', nivel: 'bloqueio', fonte: 'bp',
+    id: 'ar.pressao_externa', grupo: 'AHU', titulo: 'Pressão externa x perda dos dutos', nivel: 'bloqueio', fonte: 'bp',
     referencia: 'Projeto de dutos',
     porQue: 'Se o equipamento não vencer a perda dos dutos, a vazão não chega aos ambientes.',
-    aplica: (eq) => de('fancoil', 'ahu')(eq) && num(eq.perdaDutosMmca) !== null,
+    aplica: (eq) => de('ahu')(eq) && num(eq.perdaDutosMmca) !== null,
     verifica: (eq) => ((num(eq.pressaoEstaticaExternaMmca) || 0) < num(eq.perdaDutosMmca) ? 'Pressão externa disponível menor que a perda dos dutos.' : null)
   }),
   r({
-    id: 'ar.bandeja', grupo: 'Fancoil / AHU', titulo: 'Bandeja e sifão', nivel: 'alerta', fonte: 'bp',
+    id: 'ar.bandeja', grupo: 'AHU', titulo: 'Bandeja e sifão', nivel: 'alerta', fonte: 'bp',
     referencia: 'Boa prática; PMOC',
     porQue: 'Bandeja que enferruja ou sem sifão correto acumula água parada e transborda.',
-    aplica: de('fancoil', 'ahu'),
+    aplica: de('ahu'),
     verifica: (eq) => (!marcado(eq.bandejaInox) || !marcado(eq.sifao) ? 'Exigir bandeja inox e sifão dimensionado.' : null)
   }),
 
@@ -321,45 +297,6 @@ export const REGRAS_EQUIPAMENTOS = [
       return f.length ? `Dessecante: ${f.join(' e ')}.` : null;
     }
   }),
-  r({
-    id: 'rf.tubulacao', grupo: 'Split / VRF', titulo: 'Limites de tubulação', nivel: 'alerta', fonte: 'bp',
-    referencia: 'Manual do fabricante',
-    porQue: 'Fora dos limites de comprimento e desnível o óleo não retorna ao compressor e a capacidade cai.',
-    aplica: de('split', 'vrf'),
-    verifica: (eq) => {
-      if (num(eq.comprimentoMaxFabricanteM) !== null && num(eq.comprimentoTubulacaoM) > num(eq.comprimentoMaxFabricanteM)) return 'Comprimento acima do limite do fabricante.';
-      if (num(eq.desnivelMaxFabricanteM) !== null && num(eq.desnivelM) > num(eq.desnivelMaxFabricanteM)) return 'Desnível acima do limite do fabricante.';
-      return null;
-    }
-  }),
-  r({
-    id: 'vrf.combinacao', grupo: 'Split / VRF', titulo: 'Taxa de combinação', nivel: 'alerta', fonte: 'bp',
-    referencia: 'Manual do fabricante',
-    porQue: 'Fora da faixa o sistema perde controle ou capacidade.',
-    aplica: (eq) => de('vrf')(eq) && num(eq.taxaCombinacaoPct) !== null,
-    verifica: (eq) => {
-      const t = num(eq.taxaCombinacaoPct);
-      const min = num(eq.taxaMinPct) ?? 50, max = num(eq.taxaMaxPct) ?? 130;
-      return t < min || t > max ? `Taxa de ${t}% fora de ${min}–${max}%.` : null;
-    }
-  }),
-  r({
-    id: 'vrf.concentracao', grupo: 'Split / VRF', titulo: 'Concentração de refrigerante no menor ambiente', nivel: 'bloqueio', fonte: 'bp',
-    referencia: 'ISO 5149 (limite prático R-410A: 0,44 kg/m³)',
-    porQue: 'Num vazamento, todo o refrigerante pode ir para o menor ambiente; acima do limite há risco de asfixia.',
-    aplica: (eq) => de('vrf')(eq) && eq.fluidoRefrigerante === 'R-410A' && num(eq.cargaRefrigeranteKg) !== null && num(eq.volumeMenorAmbienteM3) > 0,
-    verifica: (eq) => {
-      const c = num(eq.cargaRefrigeranteKg) / num(eq.volumeMenorAmbienteM3);
-      return c > 0.44 ? `${c.toFixed(2)} kg/m³ acima de 0,44 kg/m³.` : null;
-    }
-  }),
-  r({
-    id: 'split.inmetro', grupo: 'Split / VRF', titulo: 'Selo Inmetro', nivel: 'alerta', fonte: 'norma',
-    referencia: 'Programa Brasileiro de Etiquetagem (Inmetro)',
-    porQue: 'Splits vendidos no Brasil precisam do selo de eficiência vigente.',
-    aplica: de('split'),
-    verifica: (eq) => (vazio(eq.seloInmetro) || eq.seloInmetro === 'Sem selo' ? 'Exigir selo Inmetro vigente.' : null)
-  }),
 
   // ---------- Difusor / cortina / coifa / UV ----------
   r({
@@ -370,20 +307,12 @@ export const REGRAS_EQUIPAMENTOS = [
     verifica: (eq) => (num(eq.ncProjeto) > num(eq.ncLimite) ? `NC ${eq.ncProjeto} > NC ${eq.ncLimite}.` : null)
   }),
   r({
-    id: 'df.alcance', grupo: 'Difusor', titulo: 'Alcance x distância disponível', nivel: 'alerta', fonte: 'bp',
+    id: 'ca.largura', grupo: 'Cortina de ar', titulo: 'Largura da cortina x vão', nivel: 'alerta', fonte: 'bp',
     referencia: 'Catálogo do fabricante',
-    porQue: 'Alcance maior que a distância joga o jato frio nas pessoas ou bate na parede e desce.',
-    aplica: (eq) => de('difusor')(eq) && num(eq.alcanceM) !== null && num(eq.distanciaAlvoM) !== null,
-    verifica: (eq) => (num(eq.alcanceM) > num(eq.distanciaAlvoM) ? 'Alcance maior que a distância disponível.' : null)
-  }),
-  r({
-    id: 'ca.largura', grupo: 'Cortina de ar', titulo: 'Largura e altura da cortina', nivel: 'alerta', fonte: 'bp',
-    referencia: 'Catálogo do fabricante',
-    porQue: 'Cortina mais estreita que o vão ou acima da altura máxima não forma a barreira de ar.',
+    porQue: 'Cortina mais estreita que o vão deixa frestas: não forma a barreira de ar.',
     aplica: de('cortina_ar'),
     verifica: (eq) => {
       if (num(eq.larguraCortinaM) !== null && num(eq.larguraVaoM) !== null && num(eq.larguraCortinaM) < num(eq.larguraVaoM)) return 'Cortina mais estreita que o vão.';
-      if (num(eq.alturaMaxFabricanteM) !== null && num(eq.alturaInstalacaoM) > num(eq.alturaMaxFabricanteM)) return 'Altura acima do máximo do fabricante.';
       return null;
     }
   }),
@@ -393,20 +322,6 @@ export const REGRAS_EQUIPAMENTOS = [
     porQue: 'Filtro de tela ou ausência de filtro acumula gordura no duto e causa incêndio.',
     aplica: de('coifa'),
     verifica: (eq) => (!['Chicana (inercial)', 'Labirinto'].includes(eq.filtroGordura) ? 'Exigir filtro inercial (chicana ou labirinto).' : null)
-  }),
-  r({
-    id: 'co.supressao', grupo: 'Coifa', titulo: 'Sistema de supressão', nivel: 'bloqueio', fonte: 'norma',
-    referencia: 'NBR 14518',
-    porQue: 'Onde exigido, o sistema de supressão apaga o fogo na coifa antes de ele entrar no duto.',
-    aplica: (eq) => de('coifa')(eq) && marcado(eq.supressaoExigida),
-    verifica: (eq) => (!marcado(eq.supressaoIncendio) ? 'Supressão exigida e não prevista.' : null)
-  }),
-  r({
-    id: 'co.balanco', grupo: 'Coifa', titulo: 'Balanço sobre a cocção', nivel: 'dica', fonte: 'norma',
-    referencia: 'NBR 14518',
-    porQue: 'A coifa precisa ultrapassar os equipamentos para capturar a fumaça.',
-    aplica: de('coifa'),
-    verifica: (eq) => (num(eq.balancoCm) === null ? 'Informe o balanço sobre os equipamentos.' : null)
   }),
   r({
     id: 'uv.seguranca', grupo: 'Lâmpada UV', titulo: 'Segurança da lâmpada UV-C', nivel: 'alerta', fonte: 'bp',
@@ -422,17 +337,6 @@ export const REGRAS_EQUIPAMENTOS = [
   }),
 
   // ---------- Salas limpas ----------
-  r({
-    id: 'ff.classe', grupo: 'Forro filtrante', titulo: 'Classe do filtro HEPA', nivel: 'bloqueio', fonte: 'norma',
-    referencia: 'ISO 14644; NBR 7256 em saúde',
-    porQue: 'Filtro abaixo da classe exigida não alcança a classe ISO da sala.',
-    aplica: (eq) => de('forro_filtrante')(eq) && !vazio(eq.classeFiltroExigida),
-    verifica: (eq) => {
-      const ordem = ['H13', 'H14', 'U15'];
-      if (vazio(eq.classeFiltro)) return 'Informe a classe do filtro ofertado.';
-      return ordem.indexOf(eq.classeFiltro) < ordem.indexOf(eq.classeFiltroExigida) ? `${eq.classeFiltro} abaixo do exigido (${eq.classeFiltroExigida}).` : null;
-    }
-  }),
   r({
     id: 'ff.porta_teste', grupo: 'Forro filtrante', titulo: 'Porta de teste de integridade', nivel: 'alerta', fonte: 'norma',
     referencia: 'ISO 14644-3 (ensaio de vazamento de filtros)',

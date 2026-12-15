@@ -11,6 +11,12 @@ export function ehVentilacao(eq) {
   return !t || t.familia === 'ventilacao';
 }
 
+/** O tipo do equipamento tem este campo? (sem tipo = ventilação antiga, que tem todos) */
+export function temCampo(eq, campoId) {
+  const t = tipoPorId(eq.typeId);
+  return !t || t.campos.some((c) => c.id === campoId);
+}
+
 export function temMotor(eq) {
   const t = tipoPorId(eq.typeId);
   return !t || t.temMotor === true;

@@ -10,7 +10,7 @@
 //   referencia: de onde vem a exigência
 //   aplica(eq, ctx):   quando a regra vale
 //   verifica(eq, ctx): retorna null se está OK, ou a mensagem do problema
-import { sistemaDe, num, ehTrifasico, razaoDensidadeAltitude, potenciaAbsorvida, exigenciaFumaca, ehVentilacao, temMotor } from './contexto';
+import { sistemaDe, num, ehTrifasico, razaoDensidadeAltitude, potenciaAbsorvida, exigenciaFumaca, ehVentilacao, temMotor, temCampo } from './contexto';
 import { REGRAS_EQUIPAMENTOS } from './catalogoEquipamentos';
 
 const SEMPRE = () => true;
@@ -90,8 +90,14 @@ const REGRAS_VENTILACAO_E_MOTOR = [
     status: 'a_validar',
     referencia: 'Regulamentação federal de eficiência de motores elétricos trifásicos (nível IR3)',
     porQue: 'Motores trifásicos de indução comercializados no Brasil precisam atender ao rendimento mínimo IR3. A proposta deve informar o nível.',
-    aplica: (eq) => MOTOR(eq) && ehTrifasico(eq),
-    verifica: (eq) => (eq.motorIR3 === false ? 'Motor informado como fora do nível IR3.' : eq.motorIR3 !== true ? 'Confirme que o motor é IR3 ou superior.' : null)
+    aplica: (eq) => MOTOR(eq) && ehTrifasico(eq) && (temCampo(eq, 'motorIR3') || temCampo(eq, 'tipoMotor')),
+    verifica: (eq) => {
+      if (temCampo(eq, 'tipoMotor')) {
+        if (!eq.tipoMotor) return 'Informe o tipo de motor (AC IR3/IR4 ou EC).';
+        return eq.tipoMotor === 'AC IR2' ? 'Motor AC IR2 abaixo do mínimo IR3.' : null;
+      }
+      return eq.motorIR3 === false ? 'Motor informado como fora do nível IR3.' : eq.motorIR3 !== true ? 'Confirme que o motor é IR3 ou superior.' : null;
+    }
   },
   {
     id: 'motor.nr12_protetor',
@@ -114,7 +120,7 @@ const REGRAS_VENTILACAO_E_MOTOR = [
     status: 'a_validar',
     referencia: 'NR-10 e NR-12 (bloqueio de energia na manutenção)',
     porQue: 'Quem faz manutenção precisa desligar e travar o equipamento junto dele, sem depender do quadro distante.',
-    aplica: MOTOR,
+    aplica: (eq) => MOTOR(eq) && temCampo(eq, 'chaveSeccionadoraLocal'),
     verifica: (eq) => (naoMarcado(eq.chaveSeccionadoraLocal) ? 'Prever chave seccionadora com cadeado junto ao equipamento.' : null)
   },
   {

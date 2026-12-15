@@ -101,8 +101,8 @@ describe('planilha padrão', () => {
   it('exporta equipamentos da obra e lê de volta igual', async () => {
     const eq = { id: 'a', typeId: 'damper', tag: 'DP-01', quantidade: 2 };
     const dp = tipoPorId('damper');
-    const lista = dp.campos.find((c) => c.tipo === 'lista');
-    const sn = dp.campos.find((c) => c.tipo === 'simnao');
+    const lista = dp.campos.find((c) => c.tipo === 'lista' && !c.soApp);
+    const sn = dp.campos.find((c) => c.tipo === 'simnao' && !c.soApp);
     if (lista) eq[lista.id] = (typeof lista.opcoes[0] === 'string' ? lista.opcoes[0] : lista.opcoes[0].valor);
     if (sn) eq[sn.id] = false;
     const leitura = lerPlanilhaPadrao(await gerar({ equipamentos: [eq] }));
@@ -110,6 +110,8 @@ describe('planilha padrão', () => {
     expect(ln.erros).toEqual([]);
     const { id, ...esperado } = eq;
     expect(ln.dados).toMatchObject(esperado);
+    // campo "só no app" (Função do damper) não vai na planilha nem é apagado ao reimportar
+    expect(ln.dados.funcao).toBeUndefined();
   });
 
   it('revisão: lê o cabeçalho, mostra o que mudou e o que sumiu', async () => {

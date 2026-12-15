@@ -7,7 +7,8 @@ const rotuloStatus = (s) => (s === 'approved' ? 'APROVADO P/ COMPRAS' : s === 'p
 /**
  * Exporta a planilha completa para o Departamento de Compras
  */
-export function exportToPurchasingExcel(project, todos) {
+/** Monta a planilha de Compras e devolve { wb, fileName } sem baixar. */
+export function montarPlanilhaCompras(project, todos) {
   const equipments = todos.filter(ehVent);
   const demais = todos.filter((e) => !ehVent(e));
   const wb = XLSX.utils.book_new();
@@ -157,7 +158,19 @@ export function exportToPurchasingExcel(project, todos) {
     .substring(0, 30);
   const fileName = `Planilha_Compras_${safeName}_${project.revision || 'R00'}.xlsx`;
 
+  return { wb, fileName };
+}
+
+export function exportToPurchasingExcel(project, todos) {
+  const { wb, fileName } = montarPlanilhaCompras(project, todos);
   XLSX.writeFile(wb, fileName);
+  return fileName;
+}
+
+/** Mesma planilha em base64 (para anexar no e-mail .eml). */
+export function planilhaComprasBase64(project, todos) {
+  const { wb, fileName } = montarPlanilhaCompras(project, todos);
+  return { fileName, base64: XLSX.write(wb, { type: 'base64', bookType: 'xlsx' }) };
 }
 
 /**

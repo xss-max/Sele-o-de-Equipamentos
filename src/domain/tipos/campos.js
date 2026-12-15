@@ -44,6 +44,16 @@ export function camposEletricos({ potencia = true } = {}) {
   return c;
 }
 
+/** Remove campos pelo id (ajustes por tipo, conforme revisão da engenharia). */
+export const sem = (campos, ...ids) => campos.filter((c) => !ids.includes(c.id));
+
+export const TIPOS_MOTOR = ['AC IR2', 'AC IR3', 'AC IR4', 'EC'];
+export const campoTipoMotor = (grupo = 'Elétrica') =>
+  lista('tipoMotor', 'Tipo de motor', TIPOS_MOTOR, { grupo, porQue: 'Motor AC trifásico precisa ser IR3 ou superior. Motor EC (eletrônico) tem rendimento maior e permite variar a vazão sem inversor.' });
+
+/** Campos que ficam só no app (não vão para a planilha de levantamento). */
+export const camposPlanilha = (tipo) => tipo.campos.filter((c) => !c.soApp);
+
 export function campoObservacoes() {
   return [txt('comments', 'Observações para compras', { grupo: 'Observações', largo: true })];
 }

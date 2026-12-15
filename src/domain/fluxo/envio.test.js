@@ -94,3 +94,16 @@ describe('envio para Compras em lotes', () => {
     expect(emailPedidoLiberacao({ obra, equipamento: r.equipamentos[0], usuario: ENG }).para).toEqual(['ger@x.com']);
   });
 });
+
+import { montarEml } from './email';
+describe('e-mail .eml com anexo', () => {
+  it('monta rascunho com X-Unsent, assunto UTF-8 e anexo base64', () => {
+    const eml = montarEml({ para: ['a@x.com'], cc: ['b@x.com'], assunto: 'Lote 1 – Ventilação', corpo: 'Olá\nlinha 2' }, [{ nome: 'Planilha.xlsx', base64: 'QUJD' }]);
+    expect(eml).toContain('X-Unsent: 1');
+    expect(eml).toContain('To: a@x.com');
+    expect(eml).toContain('Cc: b@x.com');
+    expect(eml).toMatch(/Subject: =\?UTF-8\?B\?/);
+    expect(eml).toContain('filename="Planilha.xlsx"');
+    expect(eml).toContain('QUJD');
+  });
+});

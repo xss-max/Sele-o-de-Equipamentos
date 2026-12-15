@@ -1,6 +1,6 @@
 // REGISTRO DE TIPOS DE EQUIPAMENTO
 // Fonte única para: formulário, planilha padrão, importação, tabela e regras.
-import { num, txt, lista, simnao, SIM_NAO_VERIFICADO, camposIdentificacao, camposEletricos, campoObservacoes } from './campos';
+import { num, txt, lista, simnao, SIM_NAO_VERIFICADO, camposIdentificacao, camposEletricos, campoObservacoes, sem, campoTipoMotor } from './campos';
 import { APPLICATION_OPTIONS, FILTER_TYPES, FILTER_SAQUE_OPTIONS, EQUIPMENT_TYPES } from '../../data/equipmentTypes';
 
 const fmt = (v, casas = 0) => {
@@ -142,15 +142,11 @@ const TIPOS_NOVOS = [
       num('vazaoAguaM3h', 'Vazão de água', 'm³/h', { grupo: 'Desempenho' }),
       num('tempEntradaC', 'Água: entrada', '°C', { grupo: 'Desempenho' }),
       num('tempSaidaC', 'Água: saída', '°C', { grupo: 'Desempenho' }),
-      num('bulboUmidoC', 'Bulbo úmido de projeto', '°C', { grupo: 'Desempenho', porQue: 'A torre só resfria a água até perto do bulbo úmido local. A diferença (approach) abaixo de cerca de 2,8 °C deixa a torre enorme e cara.' }),
-      simnao('eliminadorGotas', 'Eliminador de gotas', { grupo: 'Saúde e manutenção', porQue: 'As gotas arrastadas podem levar Legionella para fora da torre.' }),
-      simnao('tratamentoAgua', 'Tratamento de água previsto', { grupo: 'Saúde e manutenção' }),
-      lista('materialBacia', 'Material da bacia', ['Fibra de vidro', 'Aço galvanizado', 'Aço inox', 'Concreto'], { grupo: 'Saúde e manutenção' }),
-      num('ruidoDbA', 'Ruído', 'dB(A)', { grupo: 'Saúde e manutenção' }),
-      ...camposEletricos(),
+      num('ruidoDbA', 'Nível de ruído', 'dB(A)', { grupo: 'Ruído' }),
+      ...sem(camposEletricos(), 'potenciaAbsorvidaCv', 'motorIR3', 'chaveSeccionadoraLocal'),
       ...campoObservacoes()
     ],
-    resumo: (eq) => juntar(com(eq.capacidadeTR, 'TR'), eq.tempEntradaC && eq.tempSaidaC && `${eq.tempEntradaC}/${eq.tempSaidaC} °C`, eq.bulboUmidoC && `TBU ${eq.bulboUmidoC} °C`)
+    resumo: (eq) => juntar(com(eq.capacidadeTR, 'TR'), eq.tempEntradaC && eq.tempSaidaC && `${eq.tempEntradaC}/${eq.tempSaidaC} °C`)
   },
   {
     id: 'trocador', nome: 'Trocador de calor', familia: 'agua', prefixo: 'TC', temMotor: false,
@@ -160,13 +156,11 @@ const TIPOS_NOVOS = [
       num('capacidadeKw', 'Capacidade', 'kW', { obrigatorio: true, grupo: 'Desempenho' }),
       num('vazaoPrimarioM3h', 'Vazão primário', 'm³/h', { grupo: 'Desempenho' }),
       num('vazaoSecundarioM3h', 'Vazão secundário', 'm³/h', { grupo: 'Desempenho' }),
-      num('perdaPrimarioKpa', 'Perda de carga primário', 'kPa', { grupo: 'Desempenho' }),
-      num('perdaSecundarioKpa', 'Perda de carga secundário', 'kPa', { grupo: 'Desempenho' }),
-      num('perdaMaxPermitidaKpa', 'Perda máxima permitida', 'kPa', { grupo: 'Desempenho', porQue: 'Perda de carga maior que a prevista obriga a trocar as bombas.' }),
+      num('perdaPrimarioMca', 'Perda de carga primário', 'mca', { grupo: 'Desempenho' }),
+      num('perdaSecundarioMca', 'Perda de carga secundário', 'mca', { grupo: 'Desempenho' }),
+      num('perdaMaxPermitidaMca', 'Perda máxima permitida', 'mca', { grupo: 'Desempenho', porQue: 'Perda de carga maior que a prevista obriga a trocar as bombas.' }),
       num('classePressaoBar', 'Classe de pressão', 'bar', { grupo: 'Construção' }),
-      lista('materialJunta', 'Material da junta', ['EPDM', 'NBR', 'Viton', 'Não se aplica'], { grupo: 'Construção' }),
       num('tempMaxC', 'Temperatura máxima', '°C', { grupo: 'Construção' }),
-      simnao('nr13Verificado', 'Enquadramento na NR-13 verificado', { grupo: 'Construção', porQue: 'Vasos de pressão enquadrados na NR-13 exigem prontuário, inspeção e placa de identificação.' }),
       ...campoObservacoes()
     ],
     resumo: (eq) => juntar(eq.tipoTrocador, com(eq.capacidadeKw, 'kW'))
@@ -237,8 +231,9 @@ const TIPOS_NOVOS = [
     id, nome: id === 'ahu' ? 'Climatizadora (AHU)' : 'Fancoil', familia: 'ar', prefixo: id === 'ahu' ? 'AHU' : 'FC', temMotor: true,
     campos: [
       ...camposIdentificacao(),
-      num('capacidadeTotalKw', 'Capacidade total', 'kW', { obrigatorio: true, grupo: 'Capacidade' }),
-      num('capacidadeSensivelKw', 'Capacidade sensível', 'kW', { grupo: 'Capacidade' }),
+      num('capacidadeTotalTR', 'Capacidade total', 'TR', { obrigatorio: true, grupo: 'Capacidade', porQue: '1 TR = 3,517 kW = 12.000 BTU/h.' }),
+      num('capacidadeSensivelTR', 'Capacidade sensível', 'TR', { grupo: 'Capacidade' }),
+      num('capacidadeLatenteTR', 'Capacidade latente', 'TR', { grupo: 'Capacidade', porQue: 'Parcela que retira umidade do ar. Latente baixa demais deixa o ambiente úmido mesmo com a temperatura certa.' }),
       num('tempArEntradaBsC', 'Ar de entrada: bulbo seco', '°C', { grupo: 'Capacidade', porQue: 'A capacidade depende do ar que entra na serpentina (mistura de retorno com ar externo). Sem essas condições, propostas não são comparáveis.' }),
       num('tempArEntradaBuC', 'Ar de entrada: bulbo úmido', '°C', { grupo: 'Capacidade' }),
       num('tempAguaEntradaC', 'Água gelada: entrada', '°C', { grupo: 'Capacidade' }),
@@ -246,17 +241,22 @@ const TIPOS_NOVOS = [
       num('vazaoArM3h', 'Vazão de ar', 'm³/h', { obrigatorio: true, grupo: 'Ar' }),
       num('velocidadeFaceMs', 'Velocidade de face na serpentina', 'm/s', { grupo: 'Ar', porQue: 'Acima de cerca de 2,5 m/s o ar arrasta gotas de condensado da serpentina para o duto.' }),
       num('pressaoEstaticaExternaMmca', 'Pressão estática externa disponível', 'mmca', { grupo: 'Ar' }),
-      num('perdaDutosMmca', 'Perda de carga do sistema de dutos', 'mmca', { grupo: 'Ar', porQue: 'Se o equipamento não vencer a perda dos dutos, a vazão não chega aos ambientes.' }),
-      num('vazaoArExternoM3h', 'Vazão de ar externo', 'm³/h', { grupo: 'Ar externo' }),
-      num('vazaoArExternoMinM3h', 'Ar externo mínimo exigido', 'm³/h', { grupo: 'Ar externo', porQue: 'A NBR 16401-3 (e a NBR 7256 em saúde) fixa a vazão mínima de ar externo por pessoa e por área.' }),
-      lista('filtragem', 'Filtragem', FILTRAGEM_AR, { grupo: 'Ar externo' }),
-      txt('filtragemExigida', 'Filtragem exigida para o uso', { grupo: 'Ar externo' }),
-      simnao('bandejaInox', 'Bandeja de condensado em inox', { grupo: 'Construção' }),
-      simnao('sifao', 'Sifão dimensionado', { grupo: 'Construção', porQue: 'Sem sifão correto a bandeja transborda ou puxa ar pelo dreno.' }),
-      ...camposEletricos(),
+      ...(id === 'ahu' ? [
+        num('perdaDutosMmca', 'Perda de carga do sistema de dutos', 'mmca', { grupo: 'Ar', porQue: 'Se o equipamento não vencer a perda dos dutos, a vazão não chega aos ambientes.' }),
+        num('vazaoArExternoM3h', 'Vazão de ar externo', 'm³/h', { grupo: 'Ar externo' }),
+        num('vazaoArExternoMinM3h', 'Ar externo mínimo exigido', 'm³/h', { grupo: 'Ar externo', porQue: 'A NBR 16401-3 (e a NBR 7256 em saúde) fixa a vazão mínima de ar externo por pessoa e por área.' }),
+        lista('filtragem', 'Filtragem', FILTRAGEM_AR, { grupo: 'Ar externo' }),
+        txt('filtragemExigida', 'Filtragem exigida para o uso', { grupo: 'Ar externo' }),
+        simnao('bandejaInox', 'Bandeja de condensado em inox', { grupo: 'Construção' }),
+        simnao('sifao', 'Sifão dimensionado', { grupo: 'Construção', porQue: 'Sem sifão correto a bandeja transborda ou puxa ar pelo dreno.' })
+      ] : [
+        num('vazaoArExternoM3h', 'Vazão de ar externo', 'm³/h', { grupo: 'Ar externo' })
+      ]),
+      ...sem(camposEletricos(), 'motorIR3', 'chaveSeccionadoraLocal', ...(id === 'fancoil' ? ['potenciaAbsorvidaCv'] : []))
+        .flatMap((c) => (c.id === 'starterType' ? [c, campoTipoMotor()] : [c])),
       ...campoObservacoes()
     ],
-    resumo: (eq) => juntar(com(eq.capacidadeTotalKw, 'kW'), com(eq.vazaoArM3h, 'm³/h'))
+    resumo: (eq) => juntar(com(eq.capacidadeTotalTR, 'TR', 1), com(eq.vazaoArM3h, 'm³/h'))
   })),
   {
     id: 'desumidificador', nome: 'Desumidificador (DHU)', familia: 'ar', prefixo: 'DHU', temMotor: true,
@@ -278,7 +278,6 @@ const TIPOS_NOVOS = [
       simnao('drenoSifao', 'Dreno de condensado com sifão', { grupo: 'Construção' }),
       num('ruidoDbA', 'Ruído', 'dB(A)', { grupo: 'Construção' }),
       ...camposEletricos(),
-      num('potenciaEletricaKw', 'Potência elétrica total', 'kW', { grupo: 'Elétrica' }),
       ...campoObservacoes()
     ],
     resumo: (eq) => juntar(com(eq.capacidadeKgH, 'kg/h', 1), com(eq.vazaoProcessoM3h, 'm³/h'), eq.tecnologiaDhu && String(eq.tecnologiaDhu).split(' ')[0])
@@ -287,25 +286,15 @@ const TIPOS_NOVOS = [
     id, nome: id === 'vrf' ? 'VRF (sistema)' : 'Split', familia: 'ar', prefixo: id === 'vrf' ? 'VRF' : 'SP', temMotor: false,
     campos: [
       ...camposIdentificacao(),
+      ...(id === 'vrf' ? [
+        lista('tipoEquipamentoVrf', 'Tipo de equipamento', ['Condensadora', 'Built-in (dutado)', 'Cassete', 'Hi-Wall', 'Piso-teto', 'Console', 'Outro'], { grupo: 'Capacidade', porQue: 'Define o modelo da evaporadora (ou a condensadora) e muda preço e instalação.' })
+      ] : []),
       num('capacidadeBtuh', 'Capacidade', 'BTU/h', { obrigatorio: true, grupo: 'Capacidade' }),
       lista('fluidoRefrigerante', 'Fluido refrigerante', REFRIGERANTES, { grupo: 'Capacidade' }),
-      num('comprimentoTubulacaoM', 'Comprimento da tubulação', 'm', { grupo: 'Tubulação' }),
-      num('comprimentoMaxFabricanteM', 'Comprimento máximo do fabricante', 'm', { grupo: 'Tubulação', porQue: 'Além do limite do fabricante o óleo não retorna ao compressor e a capacidade cai.' }),
-      num('desnivelM', 'Desnível', 'm', { grupo: 'Tubulação' }),
-      num('desnivelMaxFabricanteM', 'Desnível máximo do fabricante', 'm', { grupo: 'Tubulação' }),
-      ...(id === 'vrf' ? [
-        num('taxaCombinacaoPct', 'Taxa de combinação', '%', { grupo: 'Sistema', porQue: 'Soma das evaporadoras dividida pela condensadora. Fora da faixa do fabricante o sistema perde controle ou capacidade.' }),
-        num('taxaMinPct', 'Taxa mínima do fabricante', '%', { grupo: 'Sistema' }),
-        num('taxaMaxPct', 'Taxa máxima do fabricante', '%', { grupo: 'Sistema' }),
-        num('cargaRefrigeranteKg', 'Carga total de refrigerante', 'kg', { grupo: 'Sistema' }),
-        num('volumeMenorAmbienteM3', 'Volume do menor ambiente atendido', 'm³', { grupo: 'Sistema', porQue: 'Se todo o refrigerante vazar no menor ambiente, a concentração não pode passar do limite de segurança (ISO 5149).' })
-      ] : [
-        lista('seloInmetro', 'Selo Inmetro (PBE)', ['A', 'B', 'C', 'D', 'E', 'Sem selo'], { grupo: 'Eficiência' })
-      ]),
       ...camposEletricos({ potencia: false }),
       ...campoObservacoes()
     ],
-    resumo: (eq) => juntar(com(eq.capacidadeBtuh, 'BTU/h'), eq.fluidoRefrigerante)
+    resumo: (eq) => juntar(eq.tipoEquipamentoVrf, com(eq.capacidadeBtuh, 'BTU/h'), eq.fluidoRefrigerante)
   })),
   {
     id: 'difusor', nome: 'Difusor / grelha', familia: 'ar', prefixo: 'DF', temMotor: false,
@@ -316,9 +305,6 @@ const TIPOS_NOVOS = [
       num('vazaoM3h', 'Vazão', 'm³/h', { obrigatorio: true, grupo: 'Seleção' }),
       num('ncProjeto', 'Ruído do difusor', 'NC', { grupo: 'Conforto' }),
       num('ncLimite', 'NC máximo do ambiente', 'NC', { grupo: 'Conforto', porQue: 'Cada ambiente tem limite de ruído (NBR 10152). Difusor barulhento não se corrige depois de instalado.' }),
-      num('alcanceM', 'Alcance', 'm', { grupo: 'Conforto' }),
-      num('distanciaAlvoM', 'Distância até parede/ocupantes', 'm', { grupo: 'Conforto', porQue: 'Alcance maior que a distância disponível joga ar frio direto nas pessoas.' }),
-      num('perdaCargaPa', 'Perda de carga', 'Pa', { grupo: 'Seleção' }),
       txt('acabamento', 'Acabamento', { grupo: 'Seleção' }),
       ...campoObservacoes()
     ],
@@ -330,15 +316,11 @@ const TIPOS_NOVOS = [
       ...camposIdentificacao(),
       num('larguraVaoM', 'Largura do vão', 'm', { grupo: 'Seleção' }),
       num('larguraCortinaM', 'Largura da cortina', 'm', { grupo: 'Seleção', porQue: 'Cortina mais estreita que o vão deixa frestas por onde entram ar, insetos e poeira.' }),
-      num('alturaInstalacaoM', 'Altura de instalação', 'm', { grupo: 'Seleção' }),
-      num('alturaMaxFabricanteM', 'Altura máxima do fabricante', 'm', { grupo: 'Seleção' }),
-      num('velocidadePisoMs', 'Velocidade no nível do piso', 'm/s', { grupo: 'Seleção' }),
-      lista('aquecimento', 'Aquecimento', ['Sem', 'Elétrico', 'Água quente'], { grupo: 'Seleção' }),
       num('ruidoDbA', 'Ruído', 'dB(A)', { grupo: 'Seleção' }),
       ...camposEletricos({ potencia: false }),
       ...campoObservacoes()
     ],
-    resumo: (eq) => juntar(com(eq.larguraCortinaM, 'm', 2), com(eq.alturaInstalacaoM, 'm de altura', 1))
+    resumo: (eq) => juntar(eq.larguraCortinaM && `largura ${com(eq.larguraCortinaM, 'm', 2)}`, eq.larguraVaoM && `vão ${com(eq.larguraVaoM, 'm', 2)}`)
   },
   {
     id: 'coifa', nome: 'Coifa', familia: 'ar', prefixo: 'CO', temMotor: false,
@@ -348,10 +330,9 @@ const TIPOS_NOVOS = [
       num('comprimentoM', 'Comprimento', 'm', { grupo: 'Seleção' }),
       num('larguraM', 'Largura', 'm', { grupo: 'Seleção' }),
       num('vazaoExaustaoM3h', 'Vazão de exaustão', 'm³/h', { obrigatorio: true, grupo: 'Seleção' }),
-      num('balancoCm', 'Balanço sobre os equipamentos de cocção', 'cm', { grupo: 'Seleção', porQue: 'A coifa precisa ultrapassar os equipamentos para capturar a fumaça que sobe inclinada (NBR 14518).' }),
       lista('filtroGordura', 'Filtro de gordura', ['Chicana (inercial)', 'Labirinto', 'Tela/malha', 'Sem filtro'], { grupo: 'Segurança', porQue: 'Filtros de tela acumulam gordura e pegam fogo; a NBR 14518 pede filtros inerciais (chicana).' }),
-      simnao('supressaoExigida', 'Sistema de supressão exigido', { grupo: 'Segurança' }),
-      simnao('supressaoIncendio', 'Sistema de supressão previsto', { grupo: 'Segurança' }),
+      simnao('lampadaUV', 'Lâmpada UV', { grupo: 'Segurança', porQue: 'A luz UV quebra a gordura em suspensão e reduz o acúmulo no duto (menos risco de incêndio e de limpeza).' }),
+      simnao('coifaLavadora', 'Coifa lavadora', { grupo: 'Segurança', porQue: 'Lava a gordura dos filtros e do plenum com água, reduzindo o acúmulo de gordura e o risco de incêndio.' }),
       lista('material', 'Material', ['Inox 304', 'Inox 430', 'Aço galvanizado'], { grupo: 'Segurança' }),
       ...campoObservacoes()
     ],
@@ -361,16 +342,13 @@ const TIPOS_NOVOS = [
     id: 'lampada_uv', nome: 'Lâmpada UV-C', familia: 'ar', prefixo: 'UV', temMotor: false,
     campos: [
       ...camposIdentificacao(),
-      num('comprimentoOndaNm', 'Comprimento de onda', 'nm', { grupo: 'Seleção', porQue: 'A ação germicida máxima está em torno de 254 nm.' }),
-      num('quantidadeLampadas', 'Quantidade de lâmpadas', 'pç', { grupo: 'Seleção' }),
       num('potenciaW', 'Potência por lâmpada', 'W', { grupo: 'Seleção' }),
-      num('vidaUtilH', 'Vida útil', 'h', { grupo: 'Seleção' }),
       lista('localInstalacao', 'Local de instalação', ['Após a serpentina (face úmida)', 'Antes da serpentina', 'No duto', 'Na bandeja'], { grupo: 'Seleção' }),
       simnao('semOzonio', 'Lâmpada sem geração de ozônio', { grupo: 'Segurança', porQue: 'Ozônio é irritante e tóxico para os ocupantes.' }),
       simnao('intertravamentoPorta', 'Intertravamento com a porta de acesso', { grupo: 'Segurança', porQue: 'UV-C queima pele e olhos. A lâmpada deve desligar ao abrir a porta do equipamento.' }),
       ...campoObservacoes()
     ],
-    resumo: (eq) => juntar(eq.quantidadeLampadas && `${eq.quantidadeLampadas} lâmpada(s)`, com(eq.potenciaW, 'W'), eq.localInstalacao)
+    resumo: (eq) => juntar(com(eq.potenciaW, 'W'), eq.localInstalacao)
   },
 
   // ===== Salas limpas =====
@@ -394,14 +372,13 @@ const TIPOS_NOVOS = [
       ...camposIdentificacao(),
       lista('classeISOSala', 'Classe ISO da sala', ['ISO 5', 'ISO 6', 'ISO 7', 'ISO 8'], { grupo: 'Seleção' }),
       lista('classeFiltroExigida', 'Classe de filtro exigida', FILTROS_HEPA, { grupo: 'Seleção' }),
-      lista('classeFiltro', 'Classe de filtro ofertada', FILTROS_HEPA, { grupo: 'Seleção', porQue: 'Filtro abaixo da classe exigida não alcança a classe ISO da sala na validação.' }),
       num('areaM2', 'Área do forro', 'm²', { grupo: 'Seleção' }),
       num('vazaoM3h', 'Vazão', 'm³/h', { grupo: 'Seleção' }),
       num('velocidadeFaceMs', 'Velocidade de face', 'm/s', { grupo: 'Seleção' }),
       simnao('portaTeste', 'Porta para teste de integridade (PAO/DOP)', { grupo: 'Validação', porQue: 'Sem porta de teste não há como provar que o filtro não vaza na validação da sala.' }),
       ...campoObservacoes()
     ],
-    resumo: (eq) => juntar(eq.classeISOSala, eq.classeFiltro, com(eq.areaM2, 'm²', 1))
+    resumo: (eq) => juntar(eq.classeISOSala, eq.classeFiltroExigida, com(eq.areaM2, 'm²', 1))
   },
   {
     id: 'bibo', nome: 'BIBO (bag-in/bag-out)', familia: 'limpa', prefixo: 'BB', temMotor: false,
@@ -424,8 +401,8 @@ const TIPOS_NOVOS = [
   {
     id: 'damper', nome: 'Damper', familia: 'controle', prefixo: 'DP', temMotor: false,
     campos: [
-      ...camposIdentificacao(),
-      lista('funcao', 'Função', ['Regulagem', 'Motorizado (on/off)', 'Motorizado (modulante)', 'Corta-fogo', 'Corta-fogo e fumaça', 'Sobrepressão (alívio)', 'Retenção'], { obrigatorio: true, grupo: 'Seleção' }),
+      ...camposIdentificacao().map((c) => (c.id === 'application' ? { ...c, rotulo: 'Sistema' } : c)),
+      lista('funcao', 'Função', ['Regulagem', 'Motorizado (on/off)', 'Motorizado (modulante)', 'Corta-fogo', 'Corta-fogo e fumaça', 'Sobrepressão (alívio)', 'Retenção'], { grupo: 'Seleção', soApp: true, porQue: 'Fica só no app (não vai na planilha). Com ela o app confere a resistência ao fogo do damper corta-fogo.' }),
       txt('dimensoesMm', 'Dimensões (mm)', { grupo: 'Seleção' }),
       num('resistenciaFogoMin', 'Resistência ao fogo', 'min', { grupo: 'Incêndio', porQue: 'Damper corta-fogo deve resistir no mínimo o mesmo tempo da parede ou laje que atravessa (mínimo 90 min pela IT 15).' }),
       num('resistenciaFogoExigidaMin', 'Resistência do compartimento', 'min', { grupo: 'Incêndio' }),

@@ -3,6 +3,7 @@
 // listas suspensas, obrigatórios em laranja e a explicação de cada campo
 // como comentário no cabeçalho. Funciona no navegador e no Node (testes).
 import { TIPOS, FAMILIAS, opcoesDoCampo } from '../tipos/registro';
+import { camposPlanilha } from '../tipos/campos';
 import {
   VERSAO_PLANILHA, ABA_MAPA, ABA_LISTAS, ABA_INSTRUCOES,
   LINHA_TITULO, LINHA_AJUDA, LINHA_GRUPOS, LINHA_ROTULOS, LINHA_CHAVES, PRIMEIRA_LINHA_DADOS, ULTIMA_LINHA_VALIDACAO,
@@ -188,7 +189,7 @@ export function montarPlanilhaPadrao(ExcelJS, { tipos = TIPOS, obra = null, equi
     const [forte, clara, clara2] = CORES_FAMILIA[tipo.familia] || CORES_FAMILIA.controle;
     mapa.getRow(linhaMapa++).values = [nome, tipo.id, VERSAO_PLANILHA];
     const ws = wb.addWorksheet(nome, { properties: { tabColor: { argb: forte } }, views: [{ showGridLines: false, zoomScale: 90 }] });
-    const nCol = tipo.campos.length;
+    const nCol = camposPlanilha(tipo).length;
     ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: Math.ceil(nCol / 14), fitToHeight: 0 };
 
     // Linha 1: título
@@ -213,8 +214,8 @@ export function montarPlanilhaPadrao(ExcelJS, { tipos = TIPOS, obra = null, equi
     let ini = 1;
     let corAlt = 0;
     for (let col = 1; col <= nCol; col++) {
-      const g = tipo.campos[col - 1].grupo;
-      const prox = tipo.campos[col]?.grupo;
+      const g = camposPlanilha(tipo)[col - 1].grupo;
+      const prox = camposPlanilha(tipo)[col]?.grupo;
       if (prox !== g) {
         if (col > ini) ws.mergeCells(LINHA_GRUPOS, ini, LINHA_GRUPOS, col);
         const c = ws.getCell(LINHA_GRUPOS, ini);
@@ -230,7 +231,7 @@ export function montarPlanilhaPadrao(ExcelJS, { tipos = TIPOS, obra = null, equi
     ws.getRow(LINHA_GRUPOS).height = 22;
 
     // Linha 4: rótulos  |  Linha 5 (oculta): ids
-    tipo.campos.forEach((c, i) => {
+    camposPlanilha(tipo).forEach((c, i) => {
       const col = i + 1;
       const cab = ws.getCell(LINHA_ROTULOS, col);
       cab.value = rotuloColuna(c);
@@ -281,7 +282,7 @@ export function montarPlanilhaPadrao(ExcelJS, { tipos = TIPOS, obra = null, equi
 
     // Equipamentos já cadastrados (opcional)
     equipamentos.filter((e) => e.typeId === tipo.id).forEach((eq, i) => {
-      tipo.campos.forEach((c, ci) => {
+      camposPlanilha(tipo).forEach((c, ci) => {
         const v = valorParaCelula(c, eq[c.id]);
         if (v !== null) ws.getCell(PRIMEIRA_LINHA_DADOS + i, ci + 1).value = v;
       });

@@ -18,7 +18,7 @@ import RevisoesModal from '../components/RevisoesModal';
 import EnviarComprasModal from '../components/EnviarComprasModal';
 import TravadoModal from '../components/TravadoModal';
 import { criarLote, estaTravado, liberarEdicao, aplicarEdicaoEnviado, situacaoGeral } from '../domain/fluxo/envio';
-import { exportToPurchasingExcel } from '../utils/excelExporter';
+import { planilhaComprasBase64 } from '../utils/excelExporter';
 import { verificarAvanco, avancarEtapa, etapaPorId } from '../domain/fluxo/etapas';
 import { camposAlterados, aplicarEdicao, marcarConferido, desmarcarConferido, marcarAprovado, desmarcarAprovado } from '../domain/fluxo/aprovacao';
 import { emailMudancaEtapa, emailCobranca, emailRevisao, emailEnvioLote, emailRetiradoDoLote, emailPedidoLiberacao } from '../domain/fluxo/email';
@@ -270,12 +270,14 @@ export default function ObraPage() {
       setProjectLocal(salva);
       setEnviarAberto(false);
       setSelecionados(new Set());
+      let anexos = [];
       try {
-        exportToPurchasingExcel({ ...salva, revision: `${salva.revision || 'R00'}_Lote${r.lote.numero}` }, r.equipamentos);
+        const p = planilhaComprasBase64({ ...salva, revision: `${salva.revision || 'R00'}_Lote${r.lote.numero}` }, r.equipamentos);
+        anexos = [{ nome: p.fileName, base64: p.base64 }];
       } catch (err) {
         alert('O lote foi registrado, mas a planilha não foi gerada: ' + err.message);
       }
-      setEmailAtual({ titulo: `Avisar Compras: ${r.lote.nome}`, email: emailEnvioLote({ obra: salva, lote: r.lote, equipamentos: r.equipamentos, usuario, link: linkApp }) });
+      setEmailAtual({ titulo: `Avisar Compras: ${r.lote.nome}`, email: { ...emailEnvioLote({ obra: salva, lote: r.lote, equipamentos: r.equipamentos, usuario, link: linkApp }), anexos } });
     } catch (err) {
       avisarErro(err);
     }

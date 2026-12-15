@@ -251,3 +251,64 @@ export function emailPedidoLiberacao({ obra, equipamento, usuario, motivo = '', 
   ].join('\n');
   return { ...montar({ para: ['emailsGerente'], cc: ['emailsEngenharia'] }, obra), assunto, corpo };
 }
+
+// ---------- E-mail com anexo (.eml) ----------
+// O link mailto não aceita anexos. O .eml é um rascunho completo (com a planilha anexada)
+// que o Outlook abre pronto para enviar (cabeçalho X-Unsent: 1).
+const b64utf8 = (txt) => {
+  const bytes = new TextEncoder().encode(txt);
+  let bin = '';
+  bytes.forEach((b) => (bin += String.fromCharCode(b)));
+  return btoa(bin);
+};
+const quebrar76 = (b64) => b64.replace(/.{1,76}/g, (l) => `${l}\r\n`).trimEnd();
+// Cabeçalho com acentos: palavras codificadas curtas (máx. ~45 bytes cada), em linhas dobradas
+const cabecalhoUtf8 = (txt) => {
+  if (/^[\x20-\x7e]*$/.test(txt)) return txt;
+  const partes = [];
+  let atual = '';
+  for (const ch of txt) {
+    if (new TextEncoder().encode(atual + ch).length > 45) {
+      partes.push(atual);
+      atual = '';
+    }
+    atual += ch;
+  }
+  if (atual) partes.push(atual);
+  return partes.map((p) => `=?UTF-8?B?${b64utf8(p)}?=`).join('\r\n ');
+};
+
+/**
+ * @param {{para:string[], cc:string[], assunto:string, corpo:string}} email
+ * @param {Array<{nome:string, base64:string, tipo?:string}>} anexos
+ */
+export function montarEml(email, anexos = []) {
+  const fronteira = `----=_Climapress_${Date.now().toString(36)}`;
+  const linhas = [
+    'MIME-Version: 1.0',
+    'X-Unsent: 1',
+    `To: ${email.para.join(', ')}`,
+    email.cc?.length ? `Cc: ${email.cc.join(', ')}` : null,
+    `Subject: ${cabecalhoUtf8(email.assunto)}`,
+    `Content-Type: multipart/mixed; boundary="${fronteira}"`,
+    '',
+    `--${fronteira}`,
+    'Content-Type: text/plain; charset="utf-8"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    quebrar76(b64utf8(email.corpo.replace(/\r?\n/g, '\r\n'))),
+    ...anexos.flatMap((a) => [
+      '',
+      `--${fronteira}`,
+      `Content-Type: ${a.tipo || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}; name="${cabecalhoUtf8(a.nome)}"`,
+      'Content-Transfer-Encoding: base64',
+      `Content-Disposition: attachment; filename="${cabecalhoUtf8(a.nome)}"`,
+      '',
+      quebrar76(a.base64)
+    ]),
+    '',
+    `--${fronteira}--`,
+    ''
+  ].filter((l) => l !== null);
+  return linhas.join('\r\n');
+}
